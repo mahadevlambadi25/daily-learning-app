@@ -11,6 +11,25 @@ export const metadata: Metadata = { title: "Overview" };
 export const dynamic = "force-dynamic";
 
 type Stat = { value: string | number; label: string; hint?: string };
+type JobSummaryView = {
+  lessonsAutoPublished?: number;
+  usersDue?: number;
+  lessonsAssigned?: number;
+  emailsSent?: number;
+  emailsFailed?: number;
+  remindersSent?: number;
+  remindersFailed?: number;
+  error?: string;
+};
+
+function parseSummary(raw: string | null | undefined): JobSummaryView {
+  try {
+    const parsed = JSON.parse(raw || "{}");
+    return parsed && typeof parsed === "object" ? (parsed as JobSummaryView) : {};
+  } catch {
+    return {};
+  }
+}
 
 function StatGroup({ icon: Icon, title, stats }: { icon: typeof Users; title: string; stats: Stat[] }) {
   return (
@@ -182,7 +201,7 @@ export default async function AdminOverviewPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {runs.map((r) => {
-                  const s = JSON.parse(r.summary || "{}");
+                  const s = parseSummary(r.summary);
                   return (
                     <tr key={r.id}>
                       <td className="py-2 pr-4 whitespace-nowrap tabular-nums">{time.format(r.startedAt)}</td>
@@ -192,7 +211,7 @@ export default async function AdminOverviewPage() {
                             <CheckCircle2 className="size-4" aria-hidden /> Done
                           </span>
                         ) : r.status === "failed" ? (
-                          <span className="inline-flex items-center gap-1 text-danger">
+                          <span className="inline-flex items-center gap-1 text-danger" title={s.error}>
                             <XCircle className="size-4" aria-hidden /> Failed
                           </span>
                         ) : (

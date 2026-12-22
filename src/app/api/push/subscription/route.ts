@@ -17,6 +17,7 @@ export const POST = route(async (req) => {
 /** Removes this browser's subscription (own subscriptions only). */
 export const DELETE = route(async (req) => {
   const user = await requireApiUser();
+  await enforceRateLimit(req, "push-sub", 20, 60_000, user.id);
   const { endpoint } = await parseJson(req, pushUnsubscribeSchema);
   await removeSubscription(user.id, endpoint);
   return noContent();

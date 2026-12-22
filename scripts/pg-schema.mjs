@@ -8,7 +8,8 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 const SRC = "prisma/schema.prisma";
 const OUT = "prisma/postgres/schema.prisma";
 
-const src = readFileSync(SRC, "utf8");
+const normalize = (s) => s.replace(/\r\n/g, "\n");
+const src = normalize(readFileSync(SRC, "utf8"));
 const datasource = /datasource db \{[^}]*\}/;
 if (!datasource.test(src)) throw new Error("datasource block not found in prisma/schema.prisma");
 
@@ -25,7 +26,7 @@ const out =
   );
 
 if (process.argv.includes("--check")) {
-  const current = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
+  const current = existsSync(OUT) ? normalize(readFileSync(OUT, "utf8")) : "";
   if (current !== out) {
     console.error(`${OUT} is out of date. Run: node scripts/pg-schema.mjs, then create a Postgres migration (see README).`);
     process.exit(1);
