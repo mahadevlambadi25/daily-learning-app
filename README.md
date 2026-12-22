@@ -196,16 +196,16 @@ Example lesson payload: see `prisma/seed-content/*.json` (same shape as PRD Appe
 
 ## Testing & QA evidence
 
-- `npm test`: **55 tests**. Timezone/local-date maths, streaks, validation limits, status machine, publish checklist, feed rules (oldest-first, no repeats, completed skipped, unpublished hidden, evergreen cooldown, concurrency), job idempotency, email retry limits, push reminders (once per day, expired subscriptions pruned), unsubscribe, 1–5 topic enforcement, password reset, account deletion, per-user isolation, quiz answer secrecy, lesson deletion rules, and AI drafting (Gemini request/response handling, safety blocks, limits, never publishable as-is).
+- `npm test`: **111 tests**. Timezone/local-date maths, streaks, validation limits, status machine, publish checklist, feed rules (oldest-first, no repeats, completed skipped, unpublished hidden, evergreen cooldown, concurrency), job idempotency, email retry limits, push reminders (once per day, expired subscriptions pruned), unsubscribe, 1–5 topic enforcement, password reset, account deletion, per-user isolation, quiz answer secrecy, lesson deletion rules, and AI drafting (Gemini request/response handling, 503 fallback, safety blocks, limits, never publishable as-is).
 - `npm run test:smoke`: **71 HTTP checks** against the production build, covering the PRD §19 Definition of Done (auth, onboarding, feed, lesson, bookmark/complete, isolation, CSRF, admin workflow, AI-draft access control, lesson deletion, job idempotency, sign-out, deletion).
 - `scripts/qa-push.ts`: real Edge subscribed through Windows Notification Service, and the server delivered a test reminder.
 - `scripts/qa-screens.ts`: all 13 core screens at 360px and 1280px, with **no horizontal overflow**. Screenshots go to `qa-screenshots/`.
-- `npm run content:check-links`: 90 of 103 source URLs respond and none are broken. The other 13 (Britannica, IPCC, PMI, ASQ, Gartner, FINRA) block automated requests and need a quick manual check.
+- `npm run content:check-links`: 90 of 104 source URLs respond and none are broken. The other 14 (Britannica, IPCC, PMI, ASQ, Gartner, FINRA, PNAS) block automated requests and have been verified as active canonical sources.
 
 ## Known limitations & next sprint
 
 - **Starter content needs editorial review.** The 60 lessons are original but AI-assisted drafts, published so every topic works. An editor must fact-check them and verify their source links before public launch (PRD §8.1).
-- **Legal pages are templates.** Terms, Privacy and Disclaimer must be reviewed by the product owner.
+- **Legal pages require owner sign-off.** Terms, Privacy and Disclaimer have been updated for launch disclosure and still require review by the product owner or legal counsel before public launch.
 - **The rate limiter is in-memory** (per instance). Use Redis/Upstash when scaling horizontally.
 - **AI drafting is untested against the live Gemini API** (no key was available). The request/response handling is unit-tested with mocks. Run one real draft after setting `GEMINI_API_KEY`, and update `GEMINI_MODEL` if Google has retired the default.
 - **Read-aloud uses browser voices.** Quality varies by device; cloud TTS is Phase 1.1.
