@@ -141,12 +141,21 @@ export function LessonEditor({ initial, topics, audit = [] }: { initial: EditorL
   async function runAction(action: LessonAction) {
     if (!form.id) return;
     if ((action === "archive" || action === "unpublish") && !confirm(`${ACTION_LABELS[action]}? Learners will stop receiving this lesson.`)) return;
+    const needsTime = action === "approve_schedule" || action === "reschedule";
+    let scheduledAtIso: string | undefined;
+    if (needsTime) {
+      const parsed = scheduleAt ? new Date(scheduleAt) : null;
+      if (!parsed || Number.isNaN(parsed.getTime())) {
+        setMessage({ tone: "error", text: "Choose a valid future date and time." });
+        return;
+      }
+      scheduledAtIso = parsed.toISOString();
+    }
     setBusy(action);
     setMessage(null);
-    const needsTime = action === "approve_schedule" || action === "reschedule";
     const res = await api<{ status: string }>(`/api/admin/lessons/${form.id}/status`, {
       method: "POST",
-      body: { action, ...(needsTime && scheduleAt ? { scheduledAt: new Date(scheduleAt).toISOString() } : {}) },
+      body: { action, ...(scheduledAtIso ? { scheduledAt: scheduledAtIso } : {}) },
     });
     setBusy(null);
     if (!res.ok) {

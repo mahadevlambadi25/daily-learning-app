@@ -282,6 +282,19 @@ describe("distributed rate limiter", () => {
     const limited = await DELETE(makeReq(), {});
     expect(limited.status).toBe(429);
     await expect(limited.json()).resolves.toMatchObject({ error: { code: "rate_limited" } });
+
+    const { DELETE: deletePush } = await import("@/app/api/push/subscription/route");
+    const makePushReq = () =>
+      new Request("https://example.com/api/push/subscription", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint: "not-a-url" }),
+      });
+    for (let i = 0; i < 20; i++) {
+      expect((await deletePush(makePushReq(), {})).status).toBe(400);
+    }
+    expect((await deletePush(makePushReq(), {})).status).toBe(429);
+
     vi.doUnmock("@/lib/auth/session");
     vi.resetModules();
   });
