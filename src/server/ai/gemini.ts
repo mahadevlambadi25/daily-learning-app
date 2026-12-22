@@ -6,6 +6,9 @@ import { AiProviderError, aiDraftSchema, DRAFT_INSTRUCTIONS, type AiDraft, type 
  */
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 export const DEFAULT_MODEL = "gemini-2.5-flash";
+export const FALLBACK_MODEL = "gemini-2.5-flash-lite";
+const REQUEST_BUDGET_MS = 50_000; // stays under the 60s serverless function limit
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
 
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -90,32 +93,55 @@ export function parseGeminiResponse(json: GeminiResponse): AiDraft {
   return parsed.data;
 }
 
+function mapGeminiHttpError(status: number): string {
+  if (status === 429) return "The AI service is busy (rate limit). Try again in a minute.";
+  if (TRANSIENT_STATUSES.has(status)) return "The AI model is temporarily overloaded. Please try again in a minute.";
+  if (status === 401 || status === 403) return "The AI service rejected the API key. Check GEMINI_API_KEY.";
+  if (status === 400 || status === 404) return "The AI service rejected the request. Check GEMINI_MODEL and the API key.";
+  return "The AI service returned an error. Please try again.";
+}
+
+async function callGemini(apiKey: string, model: string, req: DraftRequest, timeoutMs: number): Promise<{ ok: true; json: GeminiResponse } | { ok: false; status: number }> {
+  let res: Response;
+  try {
+    res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify(buildGeminiRequest(req, model)),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    console.error("[ai] gemini request failed", model, err);
+    throw new AiProviderError("Couldn't reach the AI service. Please try again.");
+  }
+  const json = (await res.json().catch(() => ({}))) as GeminiResponse;
+  if (!res.ok) {
+    // Log details server-side; never forward provider error text (may include request data) to the client.
+    console.error("[ai] gemini error", model, res.status, json.error?.message);
+    return { ok: false, status: res.status };
+  }
+  return { ok: true, json };
+}
+
 export function geminiProvider(apiKey: string): DraftProvider {
   const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const models = model === DEFAULT_MODEL ? [model, FALLBACK_MODEL] : [model];
   return {
     name: `gemini:${model}`,
     async generate(req) {
-      let res: Response;
-      try {
-        res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify(buildGeminiRequest(req, model)),
-          signal: AbortSignal.timeout(50_000), // stays under the 60s serverless function limit
-        });
-      } catch (err) {
-        console.error("[ai] gemini request failed", err);
-        throw new AiProviderError("Couldn't reach the AI service. Please try again.");
+      const deadline = Date.now() + REQUEST_BUDGET_MS;
+      let firstStatus: number | null = null;
+      for (let i = 0; i < models.length; i++) {
+        const remaining = deadline - Date.now();
+        if (remaining < 1_000) break;
+        const result = await callGemini(apiKey, models[i], req, Math.min(35_000, remaining));
+        if (result.ok) return parseGeminiResponse(result.json);
+        firstStatus ??= result.status;
+        if (!TRANSIENT_STATUSES.has(result.status)) {
+          throw new AiProviderError(mapGeminiHttpError(firstStatus));
+        }
       }
-      const json = (await res.json().catch(() => ({}))) as GeminiResponse;
-      if (!res.ok) {
-        // Log details server-side; never forward provider error text (may include request data) to the client.
-        console.error("[ai] gemini error", res.status, json.error?.message);
-        if (res.status === 429) throw new AiProviderError("The AI service is busy (rate limit). Try again in a minute.");
-        if (res.status === 400 || res.status === 404) throw new AiProviderError("The AI service rejected the request. Check GEMINI_MODEL and the API key.");
-        throw new AiProviderError("The AI service returned an error. Please try again.");
-      }
-      return parseGeminiResponse(json);
+      throw new AiProviderError(mapGeminiHttpError(firstStatus ?? 503));
     },
   };
 }

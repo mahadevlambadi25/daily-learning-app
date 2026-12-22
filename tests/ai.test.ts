@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api";
-import { buildGeminiRequest, geminiProvider, parseGeminiResponse, THINKING_BUDGET } from "@/server/ai/gemini";
+import { buildGeminiRequest, FALLBACK_MODEL, geminiProvider, parseGeminiResponse, THINKING_BUDGET } from "@/server/ai/gemini";
 import { AiProviderError, type AiDraft, type DraftProvider } from "@/server/ai/provider";
 import { createAiDraft } from "@/server/ai";
 import { applyLessonAction } from "@/server/admin-lessons";
@@ -64,6 +64,26 @@ describe("Gemini adapter", () => {
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "quota" } }), { status: 429 }));
     await expect(p.generate({ topicName: "T", objective: "Objective here", sourceNotes: "" })).rejects.toThrow(/busy/);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "unauthorized" } }), { status: 403 }));
+    await expect(p.generate({ topicName: "T", objective: "Objective here", sourceNotes: "" })).rejects.toThrow(/API key/);
+  });
+
+  it("falls back to flash-lite on transient 503 overload and surfaces overload if both fail", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "high demand" } }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(geminiBody(draft)), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const p = geminiProvider("test-key");
+    const res = await p.generate({ topicName: "T", objective: "Objective here", sourceNotes: "" });
+    expect(res.title).toBe(draft.title);
+    expect(fetchMock.mock.calls[1][0]).toContain(`/models/${FALLBACK_MODEL}:generateContent`);
+
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "high demand" } }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "high demand" } }), { status: 503 }));
+    await expect(p.generate({ topicName: "T", objective: "Objective here", sourceNotes: "" })).rejects.toThrow(/overloaded/);
   });
 });
 
