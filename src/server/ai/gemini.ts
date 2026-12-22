@@ -6,7 +6,7 @@ import { AiProviderError, aiDraftSchema, DRAFT_INSTRUCTIONS, type AiDraft, type 
  */
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 export const DEFAULT_MODEL = "gemini-2.5-flash";
-export const FALLBACK_MODEL = "gemini-2.5-flash-lite";
+export const FALLBACK_MODEL = "gemini-3.1-flash-lite";
 const REQUEST_BUDGET_MS = 50_000; // stays under the 60s serverless function limit
 const TRANSIENT_STATUSES = new Set([502, 503, 504]);
 
@@ -112,6 +112,9 @@ async function callGemini(apiKey: string, model: string, req: DraftRequest, time
     });
   } catch (err) {
     console.error("[ai] gemini request failed", model, err);
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      return { ok: false, status: 504 };
+    }
     throw new AiProviderError("Couldn't reach the AI service. Please try again.");
   }
   const json = (await res.json().catch(() => ({}))) as GeminiResponse;
@@ -125,7 +128,7 @@ async function callGemini(apiKey: string, model: string, req: DraftRequest, time
 
 export function geminiProvider(apiKey: string): DraftProvider {
   const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
-  const models = model === DEFAULT_MODEL ? [model, FALLBACK_MODEL] : [model];
+  const models = model !== FALLBACK_MODEL ? [model, FALLBACK_MODEL] : [model];
   return {
     name: `gemini:${model}`,
     async generate(req) {

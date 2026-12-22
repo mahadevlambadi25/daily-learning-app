@@ -8,24 +8,26 @@ import { z } from "zod";
 
 export type DraftRequest = { topicName: string; objective: string; sourceNotes: string };
 
+const nonEmpty = z.string().trim().min(1);
+
 /** Shape every provider must return; validated before anything is saved. */
 export const aiDraftSchema = z.object({
-  title: z.string().min(1),
-  hook: z.string().min(1),
-  body: z.string().min(1),
-  takeaways: z.array(z.string().min(1)).min(3),
-  actionText: z.string().min(1),
+  title: nonEmpty,
+  hook: nonEmpty,
+  body: nonEmpty,
+  takeaways: z.array(nonEmpty).min(3),
+  actionText: nonEmpty,
   sources: z
-    .array(z.object({ title: z.string().min(1), url: z.string().optional().nullable(), publisher: z.string().optional().nullable() }))
+    .array(z.object({ title: nonEmpty, url: z.string().optional().nullable(), publisher: z.string().optional().nullable() }))
     .default([]),
   claimsToVerify: z.array(z.string()).default([]),
   questions: z
     .array(
       z.object({
-        question: z.string().min(1),
-        options: z.array(z.string().min(1)).length(4),
+        question: nonEmpty,
+        options: z.array(nonEmpty).length(4),
         correctIndex: z.number().int().min(0).max(3),
-        explanation: z.string().min(1),
+        explanation: nonEmpty,
       }),
     )
     .default([]),

@@ -51,6 +51,7 @@ describe("Gemini adapter", () => {
     expect(() => parseGeminiResponse(geminiBody(draft, "MAX_TOKENS"))).toThrow(/cut off/);
     expect(() => parseGeminiResponse({ candidates: [{ content: { parts: [{ text: "{oops" }] } }] })).toThrow(/unreadable/);
     expect(() => parseGeminiResponse(geminiBody({ title: "only a title" }))).toThrow(/incomplete/);
+    expect(() => parseGeminiResponse(geminiBody({ ...draft, takeaways: ["   ", "Two", "Three"] }))).toThrow(/incomplete/);
   });
 
   it("calls the configured model with the API key header and maps HTTP errors", async () => {
@@ -84,6 +85,18 @@ describe("Gemini adapter", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "high demand" } }), { status: 503 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "high demand" } }), { status: 503 }));
     await expect(p.generate({ topicName: "T", objective: "Objective here", sourceNotes: "" })).rejects.toThrow(/overloaded/);
+  });
+
+  it("falls back to flash-lite when the primary model times out", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"))
+      .mockResolvedValueOnce(new Response(JSON.stringify(geminiBody(draft)), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const p = geminiProvider("test-key");
+    const res = await p.generate({ topicName: "T", objective: "Objective here", sourceNotes: "" });
+    expect(res.title).toBe(draft.title);
+    expect(fetchMock.mock.calls[1][0]).toContain(`/models/${FALLBACK_MODEL}:generateContent`);
   });
 });
 
