@@ -248,4 +248,41 @@ describe("distributed rate limiter", () => {
     await enforceRateLimit(req, "test-scope", 1, 60_000);
     await expect(enforceRateLimit(req, "test-scope", 1, 60_000)).rejects.toMatchObject({ status: 429, code: "rate_limited" });
   });
+
+  it("rate limits DELETE /api/me after repeated requests", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/auth/session", () => ({
+      requireApiUser: vi.fn().mockResolvedValue({
+        id: "user-delete-rl",
+        email: "del@test.dev",
+        isAdmin: false,
+        profile: {
+          displayName: null,
+          timezone: "Asia/Kolkata",
+          preferredDeliveryTime: "07:00",
+          emailDailyEnabled: false,
+          reminderEnabled: false,
+          onboardedAt: null,
+        },
+      }),
+      destroySession: vi.fn().mockResolvedValue(undefined),
+    }));
+    const { DELETE } = await import("@/app/api/me/route");
+    const makeReq = () =>
+      new Request("https://example.com/api/me", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirm: "NO" }),
+      });
+
+    for (let i = 0; i < 10; i++) {
+      const res = await DELETE(makeReq(), {});
+      expect(res.status).toBe(400);
+    }
+    const limited = await DELETE(makeReq(), {});
+    expect(limited.status).toBe(429);
+    await expect(limited.json()).resolves.toMatchObject({ error: { code: "rate_limited" } });
+    vi.doUnmock("@/lib/auth/session");
+    vi.resetModules();
+  });
 });

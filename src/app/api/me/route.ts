@@ -32,6 +32,7 @@ export const PATCH = route(async (req) => {
 /** Account deletion. Requires typing DELETE to confirm. */
 export const DELETE = route(async (req) => {
   const user = await requireApiUser();
+  await enforceRateLimit(req, "me-delete", 10, 60_000, user.id);
   await parseJson(req, z.object({ confirm: z.literal("DELETE", { errorMap: () => ({ message: "Type DELETE to confirm." }) }) }));
   await destroySession();
   await deleteAccount(user.id);
