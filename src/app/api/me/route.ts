@@ -14,7 +14,7 @@ export const GET = route(async () => {
 
 export const PATCH = route(async (req) => {
   const user = await requireApiUser();
-  enforceRateLimit(req, "me-patch", 30, 60_000, user.id);
+  await enforceRateLimit(req, "me-patch", 30, 60_000, user.id);
   const patch = await parseJson(req, profileUpdateSchema);
   const profile = await updateProfile(user.id, patch);
   // First-time signup: assign a starter feed immediately rather than waiting for the job (PRD §9).

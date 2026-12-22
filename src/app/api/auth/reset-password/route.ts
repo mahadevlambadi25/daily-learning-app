@@ -5,7 +5,7 @@ import { createSession } from "@/lib/auth/session";
 import { resetPassword } from "@/server/users";
 
 export const POST = route(async (req) => {
-  enforceRateLimit(req, "reset", 10, 15 * 60_000);
+  await enforceRateLimit(req, "reset", 10, 15 * 60_000);
   const { token, password } = await parseJson(req, resetPasswordSchema);
   const userId = await resetPassword(token, password);
   await createSession(userId);

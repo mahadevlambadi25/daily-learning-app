@@ -11,7 +11,7 @@ export const POST = route(async (req) => {
   const admin = await requireApiAdmin();
   const provider = getDraftProvider();
   if (!provider) throw new ApiError(503, "ai_unavailable", "AI drafting isn't configured. Set GEMINI_API_KEY on the server.");
-  enforceRateLimit(req, "ai-draft", 5, 10 * 60_000, admin.id);
+  await enforceRateLimit(req, "ai-draft", 5, 10 * 60_000, admin.id);
   const input = await parseJson(req, aiDraftRequestSchema);
   const lesson = await createAiDraft(input, admin.id, provider);
   return ok({ id: lesson.id, status: lesson.status }, { status: 201 });

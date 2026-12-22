@@ -7,9 +7,9 @@ import { prisma } from "@/lib/db";
 import { homeFor } from "@/lib/redirects";
 
 export const POST = route(async (req) => {
-  enforceRateLimit(req, "login", 10, 15 * 60_000);
+  await enforceRateLimit(req, "login", 10, 15 * 60_000);
   const { email, password } = await parseJson(req, loginSchema);
-  enforceRateLimit(req, "login-email", 8, 15 * 60_000, email);
+  await enforceRateLimit(req, "login-email", 8, 15 * 60_000, email);
   const userId = await authenticate(email, password);
   await createSession(userId);
   const [roles, profile] = await Promise.all([

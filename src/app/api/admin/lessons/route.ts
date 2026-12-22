@@ -21,7 +21,7 @@ export const GET = route(async (req) => {
 /** Creates a lesson as Draft. Never publishes. */
 export const POST = route(async (req) => {
   const admin = await requireApiAdmin();
-  enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
+  await enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
   const input = await parseJson(req, lessonInputSchema);
   const lesson = await createLesson(input, admin.id);
   return ok({ id: lesson.id, status: lesson.status }, { status: 201 });

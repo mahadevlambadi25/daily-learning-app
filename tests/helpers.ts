@@ -7,6 +7,7 @@ const next = () => ++seq;
 /** Clears all tables (children first). */
 export async function resetDb() {
   await prisma.$transaction([
+    prisma.rateLimitBucket.deleteMany(),
     prisma.analyticsEvent.deleteMany(),
     prisma.auditLog.deleteMany(),
     prisma.jobRun.deleteMany(),

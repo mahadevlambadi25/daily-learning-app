@@ -21,7 +21,7 @@ export const GET = route(async () => {
 
 export const PUT = route(async (req) => {
   const user = await requireApiUser();
-  enforceRateLimit(req, "topics-put", 30, 60_000, user.id);
+  await enforceRateLimit(req, "topics-put", 30, 60_000, user.id);
   const { topicIds } = await parseJson(req, topicSelectionSchema);
   await setUserTopics(user.id, topicIds);
   return ok(await selectedTopics(user.id));

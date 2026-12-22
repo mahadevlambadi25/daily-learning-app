@@ -18,7 +18,7 @@ export const GET = route<Ctx>(async (_req, { params }) => {
 /** Updates content fields. Status changes go through /publish, /schedule and /status. */
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const admin = await requireApiAdmin();
-  enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
+  await enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
   const { id } = await params;
   const input = await parseJson(req, lessonInputSchema);
   const lesson = await updateLesson(id, input, admin.id);
@@ -28,7 +28,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
 /** Deletes a never-delivered draft/archived lesson; otherwise 409 (archive instead). */
 export const DELETE = route<Ctx>(async (req, { params }) => {
   const admin = await requireApiAdmin();
-  enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
+  await enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
   const { id } = await params;
   await deleteLesson(id, admin.id);
   return noContent();

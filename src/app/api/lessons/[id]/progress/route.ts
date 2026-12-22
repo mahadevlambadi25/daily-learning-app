@@ -12,7 +12,7 @@ const body = z.union([progressSchema, z.object({ status: z.literal("undo") })]);
 /** Start, complete (or undo completing) a lesson for the signed-in user only. */
 export const POST = route<Ctx>(async (req, { params }) => {
   const user = await requireApiUser();
-  enforceRateLimit(req, "progress", 60, 60_000, user.id);
+  await enforceRateLimit(req, "progress", 60, 60_000, user.id);
   const { id } = await params;
   const { status } = await parseJson(req, body);
   if (status === "undo") {
