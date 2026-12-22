@@ -39,6 +39,12 @@ export async function runDailyDelivery(
   const provider = opts.provider ?? getEmailProvider();
   const pushSender = opts.pushSender === undefined ? getPushSender() : opts.pushSender;
   const batchSize = opts.batchSize ?? 200;
+  // Recover any earlier run that crashed or hit the serverless timeout while still marked "running".
+  const staleBefore = new Date(now.getTime() - 10 * 60_000);
+  await prisma.jobRun.updateMany({
+    where: { jobName: "daily-delivery", status: "running", startedAt: { lt: staleBefore } },
+    data: { status: "failed", finishedAt: now, summary: JSON.stringify({ error: "timed out or interrupted before completion" }) },
+  });
   const run = await prisma.jobRun.create({ data: { jobName: "daily-delivery", status: "running" } });
 
   const summary: DailyJobSummary = {
