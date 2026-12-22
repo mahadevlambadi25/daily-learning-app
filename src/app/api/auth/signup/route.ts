@@ -8,7 +8,7 @@ import { z } from "zod";
 const body = signupSchema.extend({ timezone: z.string().max(64).optional() });
 
 export const POST = route(async (req) => {
-  enforceRateLimit(req, "signup", 5, 15 * 60_000);
+  await enforceRateLimit(req, "signup", 5, 15 * 60_000);
   const input = await parseJson(req, body);
   const user = await createUser({
     email: input.email,

@@ -11,7 +11,7 @@ import { changePassword } from "@/server/users";
 export const POST = route(async (req) => {
   const user = await requireApiUser();
   // Guessing the current password from a stolen session must be slow.
-  enforceRateLimit(req, "change-password", 5, 15 * 60_000, user.id);
+  await enforceRateLimit(req, "change-password", 5, 15 * 60_000, user.id);
   const { currentPassword, newPassword } = await parseJson(req, changePasswordSchema);
   await changePassword(user.id, currentPassword, newPassword);
   await createSession(user.id);

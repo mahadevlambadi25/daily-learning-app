@@ -28,7 +28,7 @@ function timezoneList(current: string): string[] {
   return [...new Set([current, DEFAULT_TIMEZONE, ...zones])].sort();
 }
 
-export function PreferencesForm({ initial, mode }: { initial: Prefs; mode: "onboarding" | "settings" }) {
+export function PreferencesForm({ initial, mode, emailMode = "live" }: { initial: Prefs; mode: "onboarding" | "settings"; emailMode?: "live" | "test_sender" | "off" }) {
   const router = useRouter();
   const [prefs, setPrefs] = useState<Prefs>(initial);
   const [saving, setSaving] = useState(false);
@@ -130,6 +130,13 @@ export function PreferencesForm({ initial, mode }: { initial: Prefs; mode: "onbo
         {mode === "onboarding" && (
           <p className="mt-3 flex items-center gap-2 text-xs text-muted">
             <Mail className="size-3.5" aria-hidden /> Off by default. We only email you if you switch this on.
+          </p>
+        )}
+        {prefs.emailDailyEnabled && emailMode !== "live" && (
+          <p className="mt-3 text-xs text-muted" role="status">
+            {emailMode === "off"
+              ? "Email delivery isn't active on this server yet, so saving this keeps your preference ready without sending emails."
+              : "Email delivery is currently in test-sender mode; external addresses will not receive emails until a custom domain is verified."}
           </p>
         )}
       </div>

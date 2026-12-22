@@ -44,9 +44,11 @@ export default async function AdminSettingsPage() {
         <p className="flex items-start gap-3">
           <Mail className={`mt-0.5 size-5 shrink-0 ${email.liveSending ? "text-success" : "text-muted"}`} aria-hidden />
           <span>
-            Email delivery: <strong>{email.liveSending ? "on" : "off"}</strong>
+            Email delivery: <strong>{email.liveSending ? (email.isTestSender ? "test mode (@resend.dev)" : "on") : "off"}</strong>
             {email.liveSending
-              ? " (password-reset links are emailed)."
+              ? email.isTestSender
+                ? " (Resend only delivers to your own Resend account email until a custom sending domain is verified)."
+                : " (password-reset links and opted-in daily digests are emailed)."
               : ". Password-reset links can't reach an inbox yet, so keep your password somewhere safe."}
           </span>
         </p>

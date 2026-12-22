@@ -11,7 +11,8 @@ import {
   sessionTtlMs,
 } from "@/lib/auth/policy";
 import { authenticate, changePassword, requestPasswordReset, resetPassword } from "@/server/users";
-import { consoleProvider, createMemoryProvider, emailConfigStatus, getEmailProvider, resendProvider } from "@/server/email";
+import { consoleProvider, createMemoryProvider, emailConfigStatus, emailDeliveryMode, getEmailProvider, resendProvider } from "@/server/email";
+import { enforceRateLimit, rateLimit } from "@/lib/rate-limit";
 import { resetDb } from "./helpers";
 
 const HOUR = 3_600_000;
@@ -205,5 +206,83 @@ describe("email delivery safety", () => {
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ message: "rate limited" }), { status: 429 }));
     expect(await resendProvider("re_test", "x@y.z").send({ to: "a@b.co", subject: "s", html: "h", text: "t" })).toMatchObject({ ok: false, transient: true });
+  });
+
+  it("detects test_sender mode for @resend.dev and live mode for verified custom domains", () => {
+    expect(emailConfigStatus({ EMAIL_PROVIDER: "console" })).toMatchObject({ liveSending: false, isTestSender: false });
+    expect(emailDeliveryMode({ EMAIL_PROVIDER: "console" })).toBe("off");
+    expect(
+      emailDeliveryMode({
+        EMAIL_PROVIDER: "resend",
+        RESEND_API_KEY: "re_test",
+        EMAIL_FROM: "onboarding@resend.dev",
+        EMAIL_SENDING_ENABLED: "true",
+      }),
+    ).toBe("test_sender");
+    expect(
+      emailDeliveryMode({
+        EMAIL_PROVIDER: "resend",
+        RESEND_API_KEY: "re_test",
+        EMAIL_FROM: "Daylight <hello@mail.daylight.example.net>",
+        EMAIL_SENDING_ENABLED: "true",
+      }),
+    ).toBe("live");
+  });
+});
+
+describe("distributed rate limiter", () => {
+  beforeEach(resetDb);
+
+  it("counts requests in the database, blocks over limit, and resets after window expiry", async () => {
+    const t0 = new Date("2026-12-22T10:00:00Z");
+    expect(await rateLimit("login:1.2.3.4", 2, 60_000, t0)).toEqual({ allowed: true, retryAfter: 0 });
+    expect(await rateLimit("login:1.2.3.4", 2, 60_000, new Date(t0.getTime() + 1_000))).toEqual({ allowed: true, retryAfter: 0 });
+    const blocked = await rateLimit("login:1.2.3.4", 2, 60_000, new Date(t0.getTime() + 2_000));
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfter).toBeGreaterThan(0);
+
+    // After the window expires, the bucket resets cleanly.
+    expect(await rateLimit("login:1.2.3.4", 2, 60_000, new Date(t0.getTime() + 61_000))).toEqual({ allowed: true, retryAfter: 0 });
+
+    const req = new Request("https://example.com/api/test", { headers: { "x-forwarded-for": "9.9.9.9" } });
+    await enforceRateLimit(req, "test-scope", 1, 60_000);
+    await expect(enforceRateLimit(req, "test-scope", 1, 60_000)).rejects.toMatchObject({ status: 429, code: "rate_limited" });
+  });
+
+  it("rate limits DELETE /api/me after repeated requests", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/auth/session", () => ({
+      requireApiUser: vi.fn().mockResolvedValue({
+        id: "user-delete-rl",
+        email: "del@test.dev",
+        isAdmin: false,
+        profile: {
+          displayName: null,
+          timezone: "Asia/Kolkata",
+          preferredDeliveryTime: "07:00",
+          emailDailyEnabled: false,
+          reminderEnabled: false,
+          onboardedAt: null,
+        },
+      }),
+      destroySession: vi.fn().mockResolvedValue(undefined),
+    }));
+    const { DELETE } = await import("@/app/api/me/route");
+    const makeReq = () =>
+      new Request("https://example.com/api/me", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirm: "NO" }),
+      });
+
+    for (let i = 0; i < 10; i++) {
+      const res = await DELETE(makeReq(), {});
+      expect(res.status).toBe(400);
+    }
+    const limited = await DELETE(makeReq(), {});
+    expect(limited.status).toBe(429);
+    await expect(limited.json()).resolves.toMatchObject({ error: { code: "rate_limited" } });
+    vi.doUnmock("@/lib/auth/session");
+    vi.resetModules();
   });
 });

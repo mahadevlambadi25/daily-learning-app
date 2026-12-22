@@ -14,7 +14,7 @@ export const GET = route(async () => {
 
 export const PATCH = route(async (req) => {
   const user = await requireApiUser();
-  enforceRateLimit(req, "me-patch", 30, 60_000, user.id);
+  await enforceRateLimit(req, "me-patch", 30, 60_000, user.id);
   const patch = await parseJson(req, profileUpdateSchema);
   const profile = await updateProfile(user.id, patch);
   // First-time signup: assign a starter feed immediately rather than waiting for the job (PRD §9).
@@ -32,6 +32,7 @@ export const PATCH = route(async (req) => {
 /** Account deletion. Requires typing DELETE to confirm. */
 export const DELETE = route(async (req) => {
   const user = await requireApiUser();
+  await enforceRateLimit(req, "me-delete", 10, 60_000, user.id);
   await parseJson(req, z.object({ confirm: z.literal("DELETE", { errorMap: () => ({ message: "Type DELETE to confirm." }) }) }));
   await destroySession();
   await deleteAccount(user.id);

@@ -22,7 +22,7 @@ export function ReminderDevice() {
   const [state, setState] = useState<State>("loading");
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -61,12 +61,15 @@ export function ReminderDevice() {
       const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) }));
       const res = await api("/api/push/subscription", { method: "POST", body: sub.toJSON() });
       if (!res.ok) {
-        setNote(res.message);
+        setNote({ tone: "error", text: res.message });
         return;
       }
       setState("on");
     } catch {
-      setNote(isIos() ? "On iPhone and iPad, first add this app to your Home Screen (Share → Add to Home Screen), then turn reminders on from there." : "Couldn't turn on notifications in this browser.");
+      setNote({
+        tone: "error",
+        text: isIos() ? "On iPhone and iPad, first add this app to your Home Screen (Share → Add to Home Screen), then turn reminders on from there." : "Couldn't turn on notifications in this browser.",
+      });
     } finally {
       setBusy(false);
     }
@@ -87,9 +90,15 @@ export function ReminderDevice() {
 
   async function test() {
     setBusy(true);
+    setNote(null);
     const res = await api("/api/push/test", { method: "POST" });
     setBusy(false);
-    setNote(res.ok ? "Test sent. It should appear in a few seconds." : res.message);
+    if (res.ok) {
+      setNote({ tone: "info", text: "Test sent. It should appear in a few seconds." });
+      return;
+    }
+    if (res.status === 404) setState("off");
+    setNote({ tone: "error", text: res.message });
   }
 
   if (state === "loading") return null;
@@ -134,7 +143,7 @@ export function ReminderDevice() {
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> Reminder notifications aren&apos;t set up on this server yet.
         </p>
       )}
-      {note && <p className="mt-2 text-muted">{note}</p>}
+      {note && <p className={note.tone === "error" ? "mt-2 text-danger" : "mt-2 text-muted"}>{note.text}</p>}
     </div>
   );
 }

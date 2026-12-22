@@ -312,3 +312,12 @@ model AuditLog {
 
   @@index([entityType, entityId])
 }
+
+/// Distributed fixed-window rate-limit buckets across serverless instances.
+model RateLimitBucket {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}

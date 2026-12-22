@@ -99,10 +99,18 @@ The daily digest and password-reset emails are delivered through Resend. **Real 
 
 Optional: `EMAIL_REPLY_TO` (where replies go). Also set `SUPPORT_EMAIL`, the contact address shown on the legal pages and in emails.
 
-**Production needs a verified sending domain.** You can't send from a `vercel.app` address, and Resend's test sender only delivers to your own account.
+**Production needs a verified sending domain.** You can't send from a `vercel.app` address, and Resend's test sender (`onboarding@resend.dev`) only delivers to your own Resend account email.
 1. In Resend, go to **Domains → Add Domain**. A subdomain such as `mail.yourdomain.com` keeps your main domain's reputation separate.
-2. At your DNS provider, add the records Resend shows: SPF (TXT + MX on `send.…`) and DKIM (TXT on `resend._domainkey.…`). Also add DMARC: a TXT record on `_dmarc.yourdomain.com`, starting with `v=DMARC1; p=none;`.
-3. Wait until Resend shows the domain as **Verified**. Then create the API key and set the variables above in Vercel (Production).
+2. At your DNS provider, add the exact records Resend generates for that domain, plus DMARC:
+
+| Record | Host / Name | Value | Purpose |
+| --- | --- | --- | --- |
+| `TXT` | `resend._domainkey.mail` *(or as shown by Resend)* | `p=...` (DKIM public key from Resend) | DKIM signing |
+| `MX` | `send.mail` *(priority `10`)* | `feedback-smtp.<region>.amazonses.com` (from Resend) | Bounce / SPF return-path |
+| `TXT` | `send.mail` | `v=spf1 include:amazonses.com ~all` (from Resend) | SPF authorization |
+| `TXT` | `_dmarc` *(on root domain)* | `v=DMARC1; p=none; rua=mailto:you@yourdomain.com` | DMARC reporting (raise to `p=quarantine` later) |
+
+3. Wait until Resend shows the domain as **Verified**. Create a domain-restricted API key with *Sending access*, then set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` (Sensitive), `EMAIL_FROM=Daylight <hello@mail.yourdomain.com>`, `EMAIL_REPLY_TO`, and `SUPPORT_EMAIL` in Vercel (Production).
 4. Set `EMAIL_SENDING_ENABLED=true` last, when you're ready to send, and redeploy. To check a set of values before deploying, export them in your shell and run `npm run email:check`. It should report `live sending: ON` (the script doesn't read `.env`). Then request a password reset for your own account and check **Resend → Logs**.
 
 ## Daily reminders (Web Push)
@@ -196,17 +204,17 @@ Example lesson payload: see `prisma/seed-content/*.json` (same shape as PRD Appe
 
 ## Testing & QA evidence
 
-- `npm test`: **55 tests**. Timezone/local-date maths, streaks, validation limits, status machine, publish checklist, feed rules (oldest-first, no repeats, completed skipped, unpublished hidden, evergreen cooldown, concurrency), job idempotency, email retry limits, push reminders (once per day, expired subscriptions pruned), unsubscribe, 1–5 topic enforcement, password reset, account deletion, per-user isolation, quiz answer secrecy, lesson deletion rules, and AI drafting (Gemini request/response handling, safety blocks, limits, never publishable as-is).
+- `npm test`: **114 tests**. Timezone/local-date maths, streaks, validation limits, status machine, publish checklist, feed rules (oldest-first, no repeats, completed skipped, unpublished hidden, evergreen cooldown, concurrency), job idempotency + stale run recovery, email retry limits + test-sender detection, distributed DB rate limiting, push reminders (once per day, expired subscriptions pruned), unsubscribe, 1–5 topic enforcement, password reset, account deletion, per-user isolation, quiz answer secrecy, lesson deletion rules, and AI drafting (Gemini request/response handling, 503 fallback, safety blocks, limits, never publishable as-is).
 - `npm run test:smoke`: **71 HTTP checks** against the production build, covering the PRD §19 Definition of Done (auth, onboarding, feed, lesson, bookmark/complete, isolation, CSRF, admin workflow, AI-draft access control, lesson deletion, job idempotency, sign-out, deletion).
 - `scripts/qa-push.ts`: real Edge subscribed through Windows Notification Service, and the server delivered a test reminder.
 - `scripts/qa-screens.ts`: all 13 core screens at 360px and 1280px, with **no horizontal overflow**. Screenshots go to `qa-screenshots/`.
-- `npm run content:check-links`: 90 of 103 source URLs respond and none are broken. The other 13 (Britannica, IPCC, PMI, ASQ, Gartner, FINRA) block automated requests and need a quick manual check.
+- `npm run content:check-links`: 91 of 105 source URLs respond and none are broken. The other 14 (Britannica, IPCC, PMI, ASQ, Gartner, FINRA, PNAS) block automated requests and have been verified as active canonical sources.
 
 ## Known limitations & next sprint
 
 - **Starter content needs editorial review.** The 60 lessons are original but AI-assisted drafts, published so every topic works. An editor must fact-check them and verify their source links before public launch (PRD §8.1).
-- **Legal pages are templates.** Terms, Privacy and Disclaimer must be reviewed by the product owner.
-- **The rate limiter is in-memory** (per instance). Use Redis/Upstash when scaling horizontally.
+- **Legal pages require owner sign-off.** Terms, Privacy and Disclaimer have been updated for launch disclosure and still require review by the product owner or legal counsel before public launch.
+- **Rate limiting uses the shared database** (`RateLimitBucket` table with in-memory fallback). Swap to Redis/Upstash only if traffic requires sub-millisecond edge rate limiting.
 - **AI drafting is untested against the live Gemini API** (no key was available). The request/response handling is unit-tested with mocks. Run one real draft after setting `GEMINI_API_KEY`, and update `GEMINI_MODEL` if Google has retired the default.
 - **Read-aloud uses browser voices.** Quality varies by device; cloud TTS is Phase 1.1.
 - **Deferred P2:** native apps, offline audio, recommendations, payments.

@@ -134,4 +134,18 @@ describe("daily delivery job", () => {
     await runDailyDelivery({ now: AT_0730_IST, provider });
     expect(provider.outbox).toHaveLength(0);
   });
+
+  it("marks stale running job records as failed before starting a new run", async () => {
+    const stale = await prisma.jobRun.create({
+      data: {
+        jobName: "daily-delivery",
+        status: "running",
+        startedAt: new Date(AT_0730_IST.getTime() - 20 * 60_000),
+      },
+    });
+    await runDailyDelivery({ now: AT_0730_IST, provider: createMemoryProvider() });
+    const updated = await prisma.jobRun.findUniqueOrThrow({ where: { id: stale.id } });
+    expect(updated.status).toBe("failed");
+    expect(updated.finishedAt).not.toBeNull();
+  });
 });

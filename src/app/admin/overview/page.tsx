@@ -173,9 +173,11 @@ export default async function AdminOverviewPage() {
                 <tr>
                   <th className="py-2 pr-4 font-semibold">When ({zoneName})</th>
                   <th className="py-2 pr-4 font-semibold">Result</th>
+                  <th className="py-2 pr-4 font-semibold">Published</th>
                   <th className="py-2 pr-4 font-semibold">People due</th>
                   <th className="py-2 pr-4 font-semibold">New lessons</th>
                   <th className="py-2 pr-4 font-semibold">Emails</th>
+                  <th className="py-2 pr-4 font-semibold">Reminders</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -197,10 +199,14 @@ export default async function AdminOverviewPage() {
                           "Running"
                         )}
                       </td>
+                      <td className="py-2 pr-4 tabular-nums">{s.lessonsAutoPublished ?? 0}</td>
                       <td className="py-2 pr-4 tabular-nums">{s.usersDue ?? "—"}</td>
                       <td className="py-2 pr-4 tabular-nums">{s.lessonsAssigned ?? "—"}</td>
                       <td className="py-2 pr-4 tabular-nums">
                         {s.emailsSent ?? 0} sent{s.emailsFailed ? `, ${s.emailsFailed} failed` : ""}
+                      </td>
+                      <td className="py-2 pr-4 tabular-nums">
+                        {s.remindersSent ?? 0} sent{s.remindersFailed ? `, ${s.remindersFailed} failed` : ""}
                       </td>
                     </tr>
                   );

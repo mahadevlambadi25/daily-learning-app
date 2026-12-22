@@ -7,7 +7,7 @@ import { pushConfigured, removeSubscription, saveSubscription } from "@/server/p
 /** Registers this browser for daily reminders. */
 export const POST = route(async (req) => {
   const user = await requireApiUser();
-  enforceRateLimit(req, "push-sub", 20, 60_000, user.id);
+  await enforceRateLimit(req, "push-sub", 20, 60_000, user.id);
   if (!pushConfigured()) throw new ApiError(503, "push_unavailable", "Reminders aren't set up on this server yet.");
   const { endpoint, keys } = await parseJson(req, pushSubscriptionSchema);
   await saveSubscription(user.id, { endpoint, p256dh: keys.p256dh, auth: keys.auth }, req.headers.get("user-agent")?.slice(0, 300) ?? null);

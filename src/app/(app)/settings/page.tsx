@@ -6,6 +6,7 @@ import { supportEmail } from "@/lib/config";
 import { getTopicCatalogue } from "@/server/topics";
 import { getActiveTopicIds } from "@/server/users";
 import { getLearningStats } from "@/server/lessons";
+import { emailDeliveryMode } from "@/server/email";
 import { TopicPicker } from "@/components/topic-picker";
 import { PreferencesForm } from "@/components/preferences-form";
 import { DeleteAccount, SignOutButton } from "@/components/account-actions";
@@ -60,7 +61,7 @@ export default async function SettingsPage() {
       </Section>
 
       <Section id="preferences" title="Reminders and email" description="When your lessons show up, and how we let you know.">
-        <PreferencesForm initial={user.profile} mode="settings" />
+        <PreferencesForm initial={user.profile} mode="settings" emailMode={emailDeliveryMode()} />
       </Section>
 
       <Section id="history" title="Learning history">
