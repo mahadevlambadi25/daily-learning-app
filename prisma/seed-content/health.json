@@ -4,9 +4,9 @@
       "topic_slug": "nutrition-healthy-eating",
       "title": "Build a balanced plate without counting calories",
       "hook": "Most people know they should eat better but freeze when faced with apps, macros and rules. A simple visual split of your plate does much of the work for you.",
-      "body": "Healthy eating advice can feel overwhelming, but public health guidance from bodies like the WHO and the NHS points in a fairly consistent direction: more vegetables, fruit, whole grains and legumes, enough protein, and less added sugar, salt and heavily processed food. The plate method turns that guidance into something you can use at every meal without tracking anything.\n\nPicture your plate divided into sections:\n- Half: vegetables and fruit, ideally a mix of colours\n- A quarter: starchy foods, preferably wholegrain, such as brown rice, oats, wholewheat pasta or potatoes with skins\n- A quarter: protein, such as beans, lentils, eggs, fish, tofu, poultry or lean meat\n\nAdd a small amount of healthier fat, like olive oil, nuts or seeds, and drink water rather than sugary drinks.\n\nWhy does this work? Filling half the plate with vegetables adds fibre and volume, which helps you feel full while naturally leaving less room for energy-dense extras. Including protein and whole grains keeps energy steadier between meals.\n\nThe method is a guide, not a rulebook. Mixed dishes like curries, stews or stir-fries count too; just ask whether the overall balance looks roughly right. If you have a medical condition, allergies or specific dietary needs, a registered dietitian or doctor can tailor advice to you.",
+      "body": "Healthy eating advice can feel overwhelming, but public health guidance from bodies like the WHO and the NHS points in a fairly consistent direction: more vegetables, fruit, whole grains and legumes, enough protein, and less added sugar, salt and heavily processed food. The plate method turns that guidance into something you can use at every meal without tracking anything.\n\nPicture your plate divided into sections:\n- Half: vegetables and fruit, ideally a mix of colours\n- A quarter: starchy foods, preferably wholegrain, such as brown rice, oats, wholewheat pasta or potatoes with skins\n- A quarter: protein, such as beans, lentils, eggs, fish, tofu, poultry or lean meat\n\nAdd a small amount of healthier fat, like olive oil, nuts or seeds, and drink water rather than sugary drinks.\n\nWhy does this work? Filling half the plate with vegetables adds fibre and volume, which helps you feel full while naturally leaving less room for energy-dense extras. Including protein and whole grains keeps energy steadier between meals.\n\nNational guides vary slightly in exact shares — for instance, the NHS Eatwell Guide allocates just over a third to fruit and vegetables — and mixed dishes like curries or stews count too; just check the overall balance. If you have a medical condition or dietary needs, a registered dietitian or doctor can tailor advice to you.",
       "takeaways": [
-        "Aim for half your plate as vegetables and fruit, a quarter whole grains and a quarter protein.",
+        "Aim for half your plate as vegetables and fruit (or at least a third under Eatwell), a quarter whole grains and a quarter protein.",
         "Vegetables add fibre and volume, helping you feel full without needing to count calories.",
         "Use the plate as a flexible guide; a dietitian can personalise it for health conditions."
       ],
@@ -18,8 +18,8 @@
           "author_or_publisher": "World Health Organization"
         },
         {
-          "source_title": "Eat well",
-          "source_url": "https://www.nhs.uk/live-well/eat-well/",
+          "source_title": "The Eatwell Guide",
+          "source_url": "https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/the-eatwell-guide/",
           "author_or_publisher": "NHS"
         }
       ],
@@ -304,13 +304,13 @@
       "action_text": "For the rest of today, notice when someone close to you makes a small bid for attention, like sharing a thought or showing you something. Aim to turn toward at least three of them with a pause and a genuine response. Tonight, reflect on how those moments felt.",
       "sources": [
         {
-          "source_title": "Greater Good Magazine",
-          "source_url": "https://greatergood.berkeley.edu/",
-          "author_or_publisher": "Greater Good Science Center, UC Berkeley"
+          "source_title": "Turn toward instead of away",
+          "source_url": "https://www.gottman.com/blog/turn-toward-instead-of-away/",
+          "author_or_publisher": "The Gottman Institute"
         },
         {
-          "source_title": "The Gottman Institute",
-          "source_url": "https://www.gottman.com/",
+          "source_title": "Want to improve your relationship? Start paying more attention to bids",
+          "source_url": "https://www.gottman.com/blog/want-to-improve-your-relationship-start-paying-more-attention-to-bids/",
           "author_or_publisher": "The Gottman Institute"
         }
       ],
@@ -344,13 +344,13 @@
       "action_text": "Spend five minutes today with a child in your life with your phone out of sight. Watch what catches their attention, name it out loud, and wait for their response before you add more. Let them lead the play and keep the back-and-forth going.",
       "sources": [
         {
-          "source_title": "Center on the Developing Child",
-          "source_url": "https://developingchild.harvard.edu/",
-          "author_or_publisher": "Harvard University"
+          "source_title": "Serve and Return",
+          "source_url": "https://developingchild.harvard.edu/key-concept/serve-and-return/",
+          "author_or_publisher": "Center on the Developing Child, Harvard University"
         },
         {
-          "source_title": "Centers for Disease Control and Prevention",
-          "source_url": "https://www.cdc.gov/",
+          "source_title": "CDC's Developmental Milestones",
+          "source_url": "https://www.cdc.gov/act-early/milestones/index.html",
           "author_or_publisher": "Centers for Disease Control and Prevention"
         }
       ],
