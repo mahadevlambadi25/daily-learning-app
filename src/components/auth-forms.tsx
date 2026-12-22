@@ -220,7 +220,7 @@ export function LoginForm({ next }: { next?: string }) {
   );
 }
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ emailMode = "live" }: { emailMode?: "live" | "test_sender" | "off" }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -257,6 +257,16 @@ export function ForgotPasswordForm() {
   return (
     <>
       <Heading title="Reset your password" sub="Enter your email and we'll send you a reset link." />
+      {emailMode === "off" && (
+        <Alert tone="info" className="mb-5">
+          Automated email delivery isn&apos;t active on this server yet, so reset links won&apos;t reach your inbox. Contact support if you need help signing in.
+        </Alert>
+      )}
+      {emailMode === "test_sender" && (
+        <Alert tone="info" className="mb-5">
+          Email delivery is in test mode (<code>@resend.dev</code>): only the Resend account owner address can receive reset emails until a custom domain is verified.
+        </Alert>
+      )}
       <form method="post" onSubmit={submit} className="space-y-5">
         {error && <Alert tone="error">{error}</Alert>}
         <div>

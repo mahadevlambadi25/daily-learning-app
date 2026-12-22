@@ -93,7 +93,7 @@ export function resendProvider(apiKey: string, from: string): EmailProvider {
 
 let memorySingleton: ReturnType<typeof createMemoryProvider> | null = null;
 
-export type EmailConfigStatus = { provider: string; liveSending: boolean; problems: string[] };
+export type EmailConfigStatus = { provider: string; liveSending: boolean; isTestSender: boolean; problems: string[] };
 
 /**
  * Reports the email setup without sending anything. Real sending needs ALL of:
@@ -109,7 +109,17 @@ export function emailConfigStatus(env: Record<string, string | undefined> = proc
     else if (/@example\.(com|org)>?$/i.test(env.EMAIL_FROM.trim())) problems.push("EMAIL_FROM still uses example.com; use your verified Resend domain.");
     if (env.EMAIL_SENDING_ENABLED !== "true") problems.push("EMAIL_SENDING_ENABLED is not \"true\", so emails are logged instead of sent.");
   }
-  return { provider, liveSending: provider === "resend" && problems.length === 0, problems };
+  const liveSending = provider === "resend" && problems.length === 0;
+  const isTestSender = liveSending && /@resend\.dev>?$/i.test((env.EMAIL_FROM ?? "").trim());
+  return { provider, liveSending, isTestSender, problems };
+}
+
+export type EmailDeliveryMode = "live" | "test_sender" | "off";
+
+export function emailDeliveryMode(env: Record<string, string | undefined> = process.env): EmailDeliveryMode {
+  const s = emailConfigStatus(env);
+  if (!s.liveSending) return "off";
+  return s.isTestSender ? "test_sender" : "live";
 }
 
 let warnedNotLive = false;
