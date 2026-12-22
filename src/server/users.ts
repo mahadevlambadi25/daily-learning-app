@@ -70,7 +70,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 
 /**
  * Change password while signed in: verifies the current password, applies the password policy
- * (12+ characters for admins), stores a new scrypt hash, and signs out every session and cancels
+ * (6+ characters minimum), stores a new scrypt hash, and signs out every session and cancels
  * pending reset links. The caller issues a fresh session for the current device.
  */
 export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {

@@ -43,10 +43,11 @@ describe("session lifetime policy", () => {
 });
 
 describe("password policy", () => {
-  it("requires 12+ characters for admins and 8+ for learners", () => {
-    expect(passwordProblems("eleven-char", { email: "a@b.co", isAdmin: true })[0]).toMatch(/12/);
-    expect(passwordProblems("eleven-char", { email: "a@b.co", isAdmin: false })).toEqual([]);
-    expect(passwordProblems("river-lamp-orbit", { email: "a@b.co", isAdmin: true })).toEqual([]);
+  it("requires 6+ characters for both admins and learners", () => {
+    expect(passwordProblems("five5", { email: "a@b.co", isAdmin: true })[0]).toMatch(/6/);
+    expect(passwordProblems("five5", { email: "a@b.co", isAdmin: false })[0]).toMatch(/6/);
+    expect(passwordProblems("six-ch", { email: "a@b.co", isAdmin: false })).toEqual([]);
+    expect(passwordProblems("six-ch", { email: "a@b.co", isAdmin: true })).toEqual([]);
   });
 
   it("rejects common passwords, the email name, edge spaces and repeats", () => {
@@ -80,9 +81,9 @@ describe("change password", () => {
     expect(await verifyPassword("current-pass-123", (await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).passwordHash)).toBe(true);
   });
 
-  it("rejects weak or unchanged new passwords (admin needs 12+)", async () => {
+  it("rejects weak or unchanged new passwords (needs 6+ chars)", async () => {
     const u = await makeAccount({ admin: true });
-    await expect(changePassword(u.id, "current-pass-123", "short-pass")).rejects.toMatchObject({ code: "weak_password" });
+    await expect(changePassword(u.id, "current-pass-123", "short")).rejects.toMatchObject({ code: "weak_password" });
     await expect(changePassword(u.id, "current-pass-123", "current-pass-123")).rejects.toMatchObject({ code: "weak_password" });
     await expect(changePassword(u.id, "current-pass-123", "password1234")).rejects.toMatchObject({ code: "weak_password" });
   });
@@ -109,10 +110,10 @@ describe("change password", () => {
     expect(await authenticate(after.email, "quiet-river-lamp-42")).toBe(u.id);
   });
 
-  it("lets learners keep the 8-character minimum", async () => {
+  it("allows learners to set a 6-character password", async () => {
     const u = await makeAccount();
-    await changePassword(u.id, "current-pass-123", "eight-ch");
-    expect(await authenticate((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).email, "eight-ch")).toBe(u.id);
+    await changePassword(u.id, "current-pass-123", "six-ch");
+    expect(await authenticate((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).email, "six-ch")).toBe(u.id);
   });
 });
 
@@ -140,7 +141,7 @@ describe("password reset flow", () => {
     const firstToken = decodeURIComponent(provider.outbox[0].text.match(/token=([^\s]+)/)![1]);
     const secondToken = decodeURIComponent(provider.outbox[1].text.match(/token=([^\s]+)/)![1]);
     await expect(resetPassword(firstToken, "a-strong-new-admin-pass")).rejects.toMatchObject({ code: "invalid_token" });
-    await expect(resetPassword(secondToken, "too-short")).rejects.toMatchObject({ code: "weak_password" });
+    await expect(resetPassword(secondToken, "short")).rejects.toMatchObject({ code: "weak_password" });
     await resetPassword(secondToken, "a-strong-new-admin-pass");
     expect(await authenticate("boss@test.dev", "a-strong-new-admin-pass")).toBe(admin.id);
     expect(await prisma.auditLog.count({ where: { entityId: admin.id, action: "password_reset" } })).toBe(1);

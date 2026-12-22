@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DELIVERY_TIMES, MAX_TOPICS, MIN_TOPICS } from "./config";
+import { LEARNER_PASSWORD_MIN } from "./auth/policy";
 import { isValidTimezone } from "./time";
 
 export const LESSON_STATUSES = ["draft", "in_review", "scheduled", "published", "archived"] as const;
@@ -18,7 +19,7 @@ export const RIGHTS_LABELS: Record<RightsBasis, string> = {
 const email = z.string().trim().toLowerCase().email("Enter a valid email address").max(254);
 const password = z
   .string()
-  .min(8, "Password must be at least 8 characters")
+  .min(LEARNER_PASSWORD_MIN, `Password must be at least ${LEARNER_PASSWORD_MIN} characters`)
   .max(128, "Password is too long");
 
 export const signupSchema = z.object({

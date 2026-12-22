@@ -7,6 +7,7 @@ import { Eye, EyeOff, MailCheck } from "lucide-react";
 import { api } from "@/lib/client-api";
 import { useHydrated } from "@/lib/use-hydrated";
 import { safeNext } from "@/lib/redirects";
+import { LEARNER_PASSWORD_MIN } from "@/lib/auth/policy";
 import { Alert, Button, FieldError, Hint, Input, Label } from "./ui";
 
 /**
@@ -128,7 +129,7 @@ export function SignupForm() {
             invalid={!!errors.password}
             describedBy="password-hint"
           />
-          {errors.password ? <FieldError id="password-hint">{errors.password}</FieldError> : <Hint className="mt-1.5">At least 8 characters.</Hint>}
+          {errors.password ? <FieldError id="password-hint">{errors.password}</FieldError> : <Hint className="mt-1.5">At least {LEARNER_PASSWORD_MIN} characters.</Hint>}
         </div>
         <div>
           <label className="flex items-start gap-3 text-sm">
@@ -314,7 +315,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
         <div>
           <Label htmlFor="password">New password</Label>
           <PasswordInput id="password" autoComplete="new-password" value={password} onChange={setPassword} />
-          <Hint>At least 8 characters.</Hint>
+          <Hint>At least {LEARNER_PASSWORD_MIN} characters.</Hint>
         </div>
         <SubmitButton loading={loading}>
           Save password

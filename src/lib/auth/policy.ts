@@ -27,8 +27,8 @@ export function isSessionActive(session: { createdAt: Date; expiresAt: Date }, i
 // ---- Passwords -------------------------------------------------------------------
 
 export const PASSWORD_MAX = 128;
-export const LEARNER_PASSWORD_MIN = 8;
-export const ADMIN_PASSWORD_MIN = 12;
+export const LEARNER_PASSWORD_MIN = 6;
+export const ADMIN_PASSWORD_MIN = 6;
 
 // A short deny-list of the most common choices; length + this list covers the usual guesses.
 const COMMON = new Set([
@@ -39,7 +39,7 @@ const COMMON = new Set([
 ]);
 
 /**
- * Returns a list of problems (empty = acceptable). Admins need 12+ characters; everyone else 8+.
+ * Returns a list of problems (empty = acceptable). Minimum 6 characters for all accounts.
  * Rejects common passwords and passwords containing the email name.
  */
 export function passwordProblems(password: string, opts: { email: string; isAdmin: boolean }): string[] {
