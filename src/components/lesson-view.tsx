@@ -90,6 +90,9 @@ export function LessonView({ lesson, initialMode = "read", preview = false }: { 
   return (
     <article id="lesson" className="mx-auto max-w-3xl">
       <ReadingProgress targetId="lesson" />
+      {/* CSS Custom Highlight API styling for the spoken sentence. Kept out of globals.css because
+          Turbopack's CSS parser doesn't recognise ::highlight(); a plain <style> works everywhere. */}
+      <style>{"::highlight(tts-sentence){background-color:#fcd77b;color:#1f2937}"}</style>
 
       {!preview && (
         <Link href="/today" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink">

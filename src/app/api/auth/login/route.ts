@@ -5,6 +5,7 @@ import { createSession } from "@/lib/auth/session";
 import { authenticate } from "@/server/users";
 import { prisma } from "@/lib/db";
 import { homeFor } from "@/lib/redirects";
+import { capabilitiesFor } from "@/lib/auth/permissions";
 
 export const POST = route(async (req) => {
   await enforceRateLimit(req, "login", 10, 15 * 60_000);
@@ -17,6 +18,6 @@ export const POST = route(async (req) => {
     prisma.profile.findUnique({ where: { id: userId }, select: { onboardedAt: true } }),
   ]);
   // Tells the client where to land when there's no ?next= (admins go to the console).
-  const home = homeFor({ isAdmin: roles.some((r) => r.role === "admin"), onboarded: Boolean(profile?.onboardedAt) });
+  const home = homeFor({ isStaff: capabilitiesFor(roles.map((r) => r.role)).isStaff, onboarded: Boolean(profile?.onboardedAt) });
   return ok({ id: userId, home });
 });

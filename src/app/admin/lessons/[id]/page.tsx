@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { requirePageStaff } from "@/lib/auth/session";
 import { getAuditTrail, getLessonForEdit } from "@/server/admin-lessons";
+import { editorAccessFor, workflowInfoFor } from "@/server/editor-access";
 import { getTopicCatalogue } from "@/server/topics";
 import { LessonEditor, type EditorLesson } from "@/components/admin/lesson-editor";
 import { Alert } from "@/components/ui";
@@ -14,8 +16,10 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ created?
 
 export default async function EditLessonPage({ params, searchParams }: Props) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
+  const user = await requirePageStaff();
   const [lesson, topics, audit] = await Promise.all([getLessonForEdit(id), getTopicCatalogue(), getAuditTrail(id)]);
   if (!lesson) notFound();
+  const [workflow, access] = [await workflowInfoFor(lesson), editorAccessFor(user, lesson)];
 
   const initial: EditorLesson = {
     id: lesson.id,
@@ -62,15 +66,17 @@ export default async function EditLessonPage({ params, searchParams }: Props) {
       {created === "ai" ? (
         <Alert className="mb-6">
           AI draft created. Check every claim listed in Editor notes against a credible source, confirm or replace the suggested
-          sources, choose a rights basis, then submit it for review.
+          sources, choose a rights basis, then submit it for approval.
         </Alert>
       ) : (
-        created && <Alert tone="success" className="mb-6">Draft created. Complete the checklist, then submit it for review.</Alert>
+        created && <Alert tone="success" className="mb-6">Draft created. Complete the checklist, then submit it for approval.</Alert>
       )}
       <LessonEditor
         initial={initial}
-        topics={topics.map((t) => ({ id: t.id, name: t.name }))}
-        audit={audit.map((a) => ({ id: a.id, action: a.action, createdAt: a.createdAt.toISOString(), details: a.details }))}
+        topics={topics.map((t) => ({ id: t.id, name: t.name, slug: t.slug, iconKey: t.iconKey }))}
+        access={access}
+        workflow={workflow}
+        audit={audit}
       />
     </div>
   );

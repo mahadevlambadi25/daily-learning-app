@@ -129,11 +129,26 @@ Optional: `EMAIL_REPLY_TO` (where replies go). Also set `SUPPORT_EMAIL`, the con
 
 ## Editorial workflow (PRD §11)
 
-`Draft → In review → (Scheduled →) Published → Draft/Archived`, and `Archived → Draft`.
+`Draft → Pending review → Approved → (Scheduled →) Published`. A reviewer can instead send it to **Changes requested** (feedback required); the author edits and resubmits. `Published → Draft/Archived` and `Archived → Draft` as before.
 
-- Drafts may be incomplete. **Submitting, approving, scheduling and rescheduling** require all fields, exactly 3 takeaways, a rights basis, and at least one source for factual lessons. Body length outside 150–250 words is a warning, not a block.
-- Lessons past Draft must stay complete after edits. Archived lessons must be restored before editing.
-- Every action is written to `AuditLog`, which is shown in the editor as the approval record.
+Stored status values are `draft`, `in_review` (shown as "Pending review"), `changes_requested`, `approved`, `scheduled`, `published`, `archived`. Existing lessons need no data migration.
+
+**Roles** (rows in the `Role` table). Admins assign Editor / Reviewer / Publisher (or Learner only) in **Admin → Users**, with a confirmation step. The server requires admin, `confirm: true`, never lets you change your own roles or another admin, and audits every change. Admin accounts are still created with `npm run admin:create`:
+
+| Role | Can |
+| --- | --- |
+| `admin` | Everything below, plus Overview and Settings. Cannot approve a lesson they created or submitted. |
+| `editor` | Create, edit (Draft / Changes requested) and submit lessons; AI drafts; delete unused drafts |
+| `reviewer` | Approve or request changes on a lesson someone else submitted; add internal comments |
+| `publisher` | Publish, schedule, unpublish and archive approved lessons |
+
+- Permissions are enforced in the service layer on every call (roles are re-read from the database), not only in the UI. Learners and unauthenticated users get 403/401.
+- **Four-eyes rule:** whoever created or submitted a lesson can't approve it or request changes, even an admin. A one-person team can opt out with `ALLOW_SELF_APPROVAL=true`.
+- Drafts may be incomplete. **Submitting, approving, publishing and scheduling** require a topic, title, hook, body, exactly 3 takeaways, a practical action, a rights basis, and at least one source for factual lessons. Body length outside 150–250 words is a warning, not a block.
+- Content is locked while Pending review, Approved or Scheduled (return it to draft to edit; this clears the approval). Published lessons stay complete after edits and can only be edited by publishers. Archived lessons must be restored first.
+- Publishing is only possible from **Approved**; the server also requires a recorded approver and time.
+- Every action (who, from → to, comment) is written to `AuditLog` and shown in the editor's history. Reviewers can add internal comments without changing status. Learners never see any of it.
+- **Admin → Approvals** is the queue: pending review, changes requested and approved lessons, oldest first, with author, topic and submission time.
 - **Delete** is only allowed for Draft/Archived lessons that no learner has ever received, opened, saved or attempted. Anything with learner history must stay archived, which keeps the audit and source trail intact (PRD §13.1).
 - Lessons are plain text rendered as React text nodes, never HTML, so stored XSS is not possible.
 
@@ -157,7 +172,10 @@ All responses use `{ data, error, meta }` with proper status codes (400/401/403/
 | `GET/PATCH/DELETE /api/admin/lessons/:id` | `GET` meta includes the publish checklist. `DELETE` only for unused drafts/archived lessons (409 otherwise). |
 | `POST /api/admin/lessons/generate` | `{ topicId, objective, sourceNotes? }` → AI Draft (201). 503 when no AI key is configured. |
 | `GET /api/push` · `POST/DELETE /api/push/subscription` · `POST /api/push/test` | VAPID public key; save/remove this device's subscription; send a test reminder |
-| `POST /api/admin/lessons/:id/publish` · `/schedule` · `/status` | `/status { action, scheduledAt? }` handles every transition |
+| `POST /api/admin/lessons/:id/publish` · `/schedule` · `/status` | `/status { action, scheduledAt?, comment? }` handles every transition: `submit`, `approve`, `request_changes` (comment required), `publish`, `schedule`, `return_to_draft`, `unpublish`, `archive`, `restore`… Role- and status-checked (403 / 409). `/publish` only works on Approved lessons. |
+| `GET /api/admin/users?q=&page=` · `PUT /api/admin/users/:id/roles` | Admin only. `PUT { roles: ["editor"…], confirm: true }` sets exactly those staff roles (`[]` = Learner only). |
+| `GET/POST /api/admin/lessons/:id/comments` | Review history; add an internal comment (authors and reviewers) |
+| `GET /api/admin/lessons/queue?tab=pending\|changes\|approved` | Approval queue |
 | `POST /api/jobs/daily-delivery` | `Authorization: Bearer $CRON_SECRET`; idempotent (also accepts GET for Vercel Cron) |
 | `POST /api/unsubscribe?token=` | One-click unsubscribe (RFC 8058) |
 | `POST /api/events` | Client-only analytics (`lesson_listen_started`) |
@@ -182,6 +200,7 @@ Example lesson payload: see `prisma/seed-content/*.json` (same shape as PRD Appe
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | for reminders | Web Push keys (`npx web-push generate-vapid-keys`) |
 | `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL` | for AI drafts | Admin "Generate draft". Off when the key is empty. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | no | Admin account created by the seed |
+| `ALLOW_SELF_APPROVAL` | no | `true` lets the author approve their own lesson (single-person teams). Default: off. |
 
 ## Deploying to production
 
@@ -204,8 +223,8 @@ Example lesson payload: see `prisma/seed-content/*.json` (same shape as PRD Appe
 
 ## Testing & QA evidence
 
-- `npm test`: **114 tests**. Timezone/local-date maths, streaks, validation limits, status machine, publish checklist, feed rules (oldest-first, no repeats, completed skipped, unpublished hidden, evergreen cooldown, concurrency), job idempotency + stale run recovery, email retry limits + test-sender detection, distributed DB rate limiting, push reminders (once per day, expired subscriptions pruned), unsubscribe, 1–5 topic enforcement, password reset, account deletion, per-user isolation, quiz answer secrecy, lesson deletion rules, and AI drafting (Gemini request/response handling, 503 fallback, safety blocks, limits, never publishable as-is).
-- `npm run test:smoke`: **71 HTTP checks** against the production build, covering the PRD §19 Definition of Done (auth, onboarding, feed, lesson, bookmark/complete, isolation, CSRF, admin workflow, AI-draft access control, lesson deletion, job idempotency, sign-out, deletion).
+- `npm test`: **155 tests**, including `tests/roles.test.ts` (role management) and `tests/editorial-workflow.test.ts` (drafts, submission validation, approve / request changes / resubmit, four-eyes rule, publish-only-when-approved, approval queue, role matrix, and the API routes with a mocked session). Timezone/local-date maths, streaks, validation limits, status machine, publish checklist, feed rules (oldest-first, no repeats, completed skipped, unpublished hidden, evergreen cooldown, concurrency), job idempotency + stale run recovery, email retry limits + test-sender detection, distributed DB rate limiting, push reminders (once per day, expired subscriptions pruned), unsubscribe, 1–5 topic enforcement, password reset, account deletion, per-user isolation, quiz answer secrecy, lesson deletion rules, and AI drafting (Gemini request/response handling, 503 fallback, safety blocks, limits, never publishable as-is).
+- `npm run test:smoke`: **102 HTTP checks** against the production build, covering the PRD §19 Definition of Done (auth, onboarding, feed, lesson, bookmark/complete, isolation, CSRF, admin workflow (it creates and deletes its own throwaway reviewer through the role API), AI-draft access control, lesson deletion, job idempotency, sign-out, deletion).
 - `scripts/qa-push.ts`: real Edge subscribed through Windows Notification Service, and the server delivered a test reminder.
 - `scripts/qa-screens.ts`: all 13 core screens at 360px and 1280px, with **no horizontal overflow**. Screenshots go to `qa-screenshots/`.
 - `npm run content:check-links`: 91 of 105 source URLs respond and none are broken. The other 14 (Britannica, IPCC, PMI, ASQ, Gartner, FINRA, PNAS) block automated requests and have been verified as active canonical sources.

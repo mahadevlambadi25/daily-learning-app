@@ -183,43 +183,52 @@ describe("admin CMS", () => {
 
   it("runs the full editorial workflow with validation", async () => {
     const t = await makeTopic();
-    const admin = await makeUser({ admin: true });
-    const draft = await createLesson(input(t.id), admin.id);
+    const author = await makeUser({ roles: ["editor"] });
+    const reviewer = await makeUser({ roles: ["reviewer"] });
+    const publisher = await makeUser({ roles: ["publisher"] });
+    const draft = await createLesson(input(t.id), author.id);
     expect(draft.status).toBe("draft");
     expect(draft.readTimeMinutes).toBe(1);
 
-    // Missing rights basis + sources blocks review/publish.
-    await expectApiError(applyLessonAction(draft.id, "submit", admin.id), 400);
-    await expectApiError(applyLessonAction(draft.id, "approve_publish", admin.id), 409); // wrong state
+    // Missing rights basis + sources blocks submission; publishing an unapproved lesson is a wrong state.
+    await expectApiError(applyLessonAction(draft.id, "submit", author.id), 400);
+    await expectApiError(applyLessonAction(draft.id, "publish", publisher.id), 409);
 
-    await updateLesson(draft.id, input(t.id, { rightsBasis: "original", sources: [{ sourceTitle: "WHO", sourceUrl: "https://www.who.int" }] }), admin.id);
-    await applyLessonAction(draft.id, "submit", admin.id);
-    await expectApiError(applyLessonAction(draft.id, "approve_schedule", admin.id, new Date(Date.now() - 1000).toISOString()), 400);
-    const scheduled = await applyLessonAction(draft.id, "approve_schedule", admin.id, new Date(Date.now() + 86_400_000).toISOString());
+    await updateLesson(draft.id, input(t.id, { rightsBasis: "original", sources: [{ sourceTitle: "WHO", sourceUrl: "https://www.who.int" }] }), author.id);
+    const submitted = await applyLessonAction(draft.id, "submit", author.id);
+    expect(submitted).toMatchObject({ status: "in_review", submittedBy: author.id });
+    expect(submitted.submittedAt).toBeInstanceOf(Date);
+
+    const approved = await applyLessonAction(draft.id, "approve", reviewer.id, undefined, "Looks good");
+    expect(approved).toMatchObject({ status: "approved", approvedBy: reviewer.id, reviewedBy: reviewer.id, reviewFeedback: "Looks good" });
+
+    await expectApiError(applyLessonAction(draft.id, "schedule", publisher.id, new Date(Date.now() - 1000).toISOString()), 400);
+    const scheduled = await applyLessonAction(draft.id, "schedule", publisher.id, new Date(Date.now() + 86_400_000).toISOString());
     expect(scheduled.status).toBe("scheduled");
-    await applyLessonAction(draft.id, "cancel_schedule", admin.id);
-    await applyLessonAction(draft.id, "submit", admin.id);
-    const published = await applyLessonAction(draft.id, "approve_publish", admin.id);
-    expect(published).toMatchObject({ status: "published", approvedBy: admin.id });
+    expect((await applyLessonAction(draft.id, "cancel_schedule", publisher.id)).status).toBe("approved");
+    const published = await applyLessonAction(draft.id, "publish", publisher.id);
+    expect(published).toMatchObject({ status: "published", approvedBy: reviewer.id, publishedBy: publisher.id });
     expect(published.publishedAt).toBeInstanceOf(Date);
 
-    // Published lessons must remain complete after edits.
-    await expectApiError(updateLesson(draft.id, input(t.id, { rightsBasis: null }), admin.id), 400);
+    // Published lessons must remain complete after edits (publishers only).
+    await expectApiError(updateLesson(draft.id, input(t.id, { rightsBasis: null }), publisher.id), 400);
 
-    await applyLessonAction(draft.id, "unpublish", admin.id);
-    await applyLessonAction(draft.id, "archive", admin.id);
-    await expectApiError(updateLesson(draft.id, input(t.id), admin.id), 409);
-    expect((await applyLessonAction(draft.id, "restore", admin.id)).status).toBe("draft");
-    expect(await prisma.auditLog.count({ where: { entityId: draft.id } })).toBeGreaterThanOrEqual(9);
+    await applyLessonAction(draft.id, "unpublish", publisher.id);
+    await applyLessonAction(draft.id, "archive", publisher.id);
+    await expectApiError(updateLesson(draft.id, input(t.id), author.id), 409);
+    expect((await applyLessonAction(draft.id, "restore", author.id)).status).toBe("draft");
+    expect(await prisma.auditLog.count({ where: { entityId: draft.id } })).toBeGreaterThanOrEqual(10);
   });
 
   it("allows lessons without sources when marked non-factual, and honours read-time override", async () => {
     const t = await makeTopic();
     const admin = await makeUser({ admin: true });
+    const reviewer = await makeUser({ admin: true });
     const l = await createLesson(input(t.id, { rightsBasis: "original", requiresSources: false, readTimeMinutes: 4 }), admin.id);
     expect(l.readTimeMinutes).toBe(4);
     await applyLessonAction(l.id, "submit", admin.id);
-    expect((await applyLessonAction(l.id, "approve_publish", admin.id)).status).toBe("published");
+    await applyLessonAction(l.id, "approve", reviewer.id);
+    expect((await applyLessonAction(l.id, "publish", admin.id)).status).toBe("published");
   });
 
   it("deletes only unused drafts/archived lessons", async () => {

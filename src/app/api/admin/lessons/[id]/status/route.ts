@@ -1,17 +1,17 @@
 import { ok, parseJson, route } from "@/lib/api";
 import { lessonActionSchema } from "@/lib/validation";
-import { requireApiAdmin } from "@/lib/auth/session";
+import { requireApiStaff } from "@/lib/auth/session";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { applyLessonAction } from "@/server/admin-lessons";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Any editorial transition: submit, return to draft, unpublish, archive, restore, ... */
+/** Any editorial transition: submit, approve, request changes, publish, unpublish, archive, ... Permissions are enforced in the service. */
 export const POST = route<Ctx>(async (req, { params }) => {
-  const admin = await requireApiAdmin();
+  const admin = await requireApiStaff();
   await enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
   const { id } = await params;
-  const { action, scheduledAt } = await parseJson(req, lessonActionSchema);
-  const lesson = await applyLessonAction(id, action, admin.id, scheduledAt);
-  return ok({ id: lesson.id, status: lesson.status, publishedAt: lesson.publishedAt, scheduledAt: lesson.scheduledAt });
+  const { action, scheduledAt, comment } = await parseJson(req, lessonActionSchema);
+  const lesson = await applyLessonAction(id, action, admin.id, scheduledAt, comment);
+  return ok({ id: lesson.id, status: lesson.status, approvedAt: lesson.approvedAt, reviewedAt: lesson.reviewedAt, publishedAt: lesson.publishedAt, scheduledAt: lesson.scheduledAt });
 });

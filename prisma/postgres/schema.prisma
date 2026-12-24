@@ -63,7 +63,8 @@ model Profile {
   updatedAt             DateTime  @updatedAt
 }
 
-/// "admin" | "learner". No public self-enrolment as admin.
+/// "learner" | "admin" (full editorial rights) | "editor" (author) | "reviewer" | "publisher".
+/// No public self-enrolment into any staff role.
 model Role {
   id        String   @id @default(uuid())
   userId    String
@@ -127,7 +128,8 @@ model UserTopic {
   @@unique([userId, topicId])
 }
 
-/// status: draft | in_review | scheduled | published | archived
+/// status: draft | in_review (shown as "Pending review") | changes_requested | approved |
+///         scheduled | published | archived
 /// rightsBasis: original | public_domain | licensed | other_reviewed
 model Lesson {
   id              String    @id @default(uuid())
@@ -153,7 +155,15 @@ model Lesson {
   scheduledAt     DateTime?
   approvedAt      DateTime?
   approvedBy      String?
-  createdBy       String?
+  /// Editorial workflow: who submitted for review and when; the last reviewer decision and its
+  /// feedback (required for "changes requested"); who published.
+  submittedAt     DateTime?
+  submittedBy     String?
+  reviewedAt      DateTime?
+  reviewedBy      String?
+  reviewFeedback  String?
+  publishedBy     String?
+  createdBy      String?
   updatedBy       String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
