@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { requirePageAdmin } from "@/lib/auth/session";
+import { requirePageStaff } from "@/lib/auth/session";
 import { Logo } from "@/components/brand";
 import { AdminNav } from "@/components/admin/admin-nav";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin" }, robots: { index: false } };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  await requirePageAdmin();
+  const user = await requirePageStaff();
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-xl">
@@ -18,7 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Logo href="/admin" compact />
           </span>
           <span className="hidden shrink-0 rounded-full bg-ink px-2.5 py-0.5 text-xs font-bold text-bg sm:inline">Admin</span>
-          <AdminNav />
+          <AdminNav isAdmin={user.isAdmin} />
           <Link
             href="/today"
             title="Back to the app"

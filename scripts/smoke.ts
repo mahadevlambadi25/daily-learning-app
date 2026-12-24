@@ -174,9 +174,50 @@ async function main() {
   };
   check("draft updated", (await admin.req("PATCH", `/api/admin/lessons/${draftId}`, full)).status === 200);
   check("submitted for review", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "submit" })).json?.data?.status === "in_review");
-  check("schedule in the past rejected", (await admin.req("POST", `/api/admin/lessons/${draftId}/schedule`, { scheduledAt: "2020-01-01T00:00:00Z" })).status === 400);
+  check("learner cannot read an unpublished lesson (404)", (await a.req("GET", `/api/lessons/${draftId}`)).status === 404);
+  check("scheduling an unapproved lesson rejected (409)", (await admin.req("POST", `/api/admin/lessons/${draftId}/schedule`, { scheduledAt: "2099-01-01T00:00:00Z" })).status === 409);
+  check("publish blocked while pending review (409)", (await admin.req("POST", `/api/admin/lessons/${draftId}/publish`)).status === 409);
+
+  console.log("\nRole management");
+  check("learner cannot list users (403)", (await a.req("GET", "/api/admin/users")).status === 403);
+  check("learner cannot change roles (403)", (await a.req("PUT", `/api/admin/users/${draftId}/roles`, { roles: ["publisher"], confirm: true })).status === 403);
+  // A throwaway reviewer is created through the real sign-up + role-assignment flow (no stored credentials).
+  const rv = new Client("reviewer");
+  const rvEmail = `smoke-rv-${stamp}@example.com`;
+  check("reviewer account signs up", (await rv.req("POST", "/api/auth/signup", { email: rvEmail, password: "smokepass123", acceptTerms: true })).status === 201);
+  const found = await admin.req("GET", `/api/admin/users?q=${encodeURIComponent(rvEmail)}`);
+  const rvId = found.json?.data?.[0]?.id;
+  check("admin finds the account in Users & roles", found.status === 200 && !!rvId && found.json.data[0].roles.length === 0, found.json);
+  check("role change without confirmation rejected (400)", (await admin.req("PUT", `/api/admin/users/${rvId}/roles`, { roles: ["reviewer"] })).status === 400);
+  check("admin role can't be granted here (400)", (await admin.req("PUT", `/api/admin/users/${rvId}/roles`, { roles: ["admin"], confirm: true })).status === 400);
+  check("admin grants Reviewer", (await admin.req("PUT", `/api/admin/users/${rvId}/roles`, { roles: ["reviewer"], confirm: true })).json?.data?.roles?.[0] === "reviewer");
+  check("reviewer cannot manage roles (403)", (await rv.req("PUT", `/api/admin/users/${rvId}/roles`, { roles: ["publisher"], confirm: true })).status === 403);
+  check("reviewer cannot create lessons (403)", (await rv.req("POST", "/api/admin/lessons", full)).status === 403);
+  check("Users & roles and Approvals pages render for admin", (await admin.req("GET", "/admin/users")).status === 200 && (await admin.req("GET", "/admin/approvals")).status === 200);
+
+  console.log("\nReview, approval and publishing");
+  check("learner cannot approve (403)", (await a.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "approve" })).status === 403);
+  const selfApprove = await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "approve" });
+  const fourEyes = selfApprove.status === 403;
+  check(fourEyes ? "author cannot approve their own lesson (403)" : "self-approval enabled on this server (ALLOW_SELF_APPROVAL)", fourEyes || selfApprove.json?.data?.status === "approved");
+  if (fourEyes) {
+    check("reviewer sees the lesson in the Approvals queue", (await rv.req("GET", "/api/admin/lessons/queue")).json?.data?.some((l: any) => l.id === draftId));
+    check("Approvals page renders for reviewer", (await rv.req("GET", "/admin/approvals")).status === 200);
+    check("request changes without feedback rejected (400)", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "request_changes" })).status === 400);
+    check("reviewer adds an internal comment", (await rv.req("POST", `/api/admin/lessons/${draftId}/comments`, { comment: "Smoke: please double-check the sources." })).status === 201);
+    check("reviewer requests changes", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "request_changes", comment: "Smoke: add a second source." })).json?.data?.status === "changes_requested");
+    check("reviewer cannot edit content (403)", (await rv.req("PATCH", `/api/admin/lessons/${draftId}`, full)).status === 403);
+    check("author edits after changes requested", (await admin.req("PATCH", `/api/admin/lessons/${draftId}`, { ...full, hook: "A sharper hook." })).status === 200);
+    check("author resubmits", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "submit" })).json?.data?.status === "in_review");
+    check("content is locked while pending review (409)", (await admin.req("PATCH", `/api/admin/lessons/${draftId}`, full)).status === 409);
+    check("reviewer approves", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "approve", comment: "Looks good." })).json?.data?.status === "approved");
+    check("learner still cannot read an approved lesson (404)", (await a.req("GET", `/api/lessons/${draftId}`)).status === 404);
+    check("schedule in the past rejected for an approved lesson (400)", (await admin.req("POST", `/api/admin/lessons/${draftId}/schedule`, { scheduledAt: "2020-01-01T00:00:00Z" })).status === 400);
+    check("reviewer cannot publish (403)", (await rv.req("POST", `/api/admin/lessons/${draftId}/publish`)).status === 403);
+  }
   const pub = await admin.req("POST", `/api/admin/lessons/${draftId}/publish`);
-  check("published", pub.json?.data?.status === "published");
+  check("published by a publisher", pub.json?.data?.status === "published");
+  check("audit trail records the review", (await admin.req("GET", `/api/admin/lessons/${draftId}/comments`)).json?.data?.some((e: any) => e.action === "approve" || e.action === "request_changes") ?? false);
   check("learner can now read it", (await a.req("GET", `/api/lessons/${draftId}`)).status === 200);
   check("unpublished", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "unpublish" })).json?.data?.status === "draft");
   check("archived", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "archive" })).json?.data?.status === "archived");
@@ -201,6 +242,10 @@ async function main() {
   check("learner B deleted", (await b.req("DELETE", "/api/me", { confirm: "DELETE" })).status === 204);
   check("learner A deleted", (await a.req("DELETE", "/api/me", { confirm: "DELETE" })).status === 204);
   check("deleted user's session is gone", (await a.req("GET", "/api/me")).status === 401);
+  check("admin revokes Reviewer", (await admin.req("PUT", `/api/admin/users/${rvId}/roles`, { roles: [], confirm: true })).json?.data?.roles?.length === 0);
+  check("revoked reviewer loses access immediately", [401, 403].includes((await rv.req("GET", "/api/admin/lessons/queue")).status));
+  await rv.req("POST", "/api/auth/login", { email: rvEmail, password: "smokepass123" });
+  check("reviewer test account deleted", (await rv.req("DELETE", "/api/me", { confirm: "DELETE" })).status === 204);
   check("published lessons can't be deleted (409)", (await admin.req("DELETE", `/api/admin/lessons/${lessonId}`)).status === 409);
   check("learner can't delete lessons (401/403)", [401, 403].includes((await b.req("DELETE", `/api/admin/lessons/${draftId}`)).status));
   check("unused test lesson deleted (204)", (await admin.req("DELETE", `/api/admin/lessons/${draftId}`)).status === 204);

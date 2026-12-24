@@ -105,6 +105,8 @@ export async function makeUser(
     emailDailyEnabled: boolean;
     onboarded: boolean;
     admin: boolean;
+    /** Extra staff roles: "editor" | "reviewer" | "publisher". */
+    roles: string[];
   }> = {},
 ) {
   const n = next();
@@ -121,7 +123,7 @@ export async function makeUser(
           unsubscribeToken: generateToken(24),
         },
       },
-      roles: { create: [{ role: "learner" }, ...(o.admin ? [{ role: "admin" }] : [])] },
+      roles: { create: [{ role: "learner" }, ...(o.admin ? [{ role: "admin" }] : []), ...(o.roles ?? []).map((role) => ({ role }))] },
     },
   });
   for (const topicId of o.topicIds ?? []) await prisma.userTopic.create({ data: { userId: user.id, topicId } });

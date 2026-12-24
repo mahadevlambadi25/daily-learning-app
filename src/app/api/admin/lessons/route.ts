@@ -1,12 +1,12 @@
 import { ok, parseJson, route } from "@/lib/api";
 import { lessonInputSchema } from "@/lib/validation";
-import { requireApiAdmin } from "@/lib/auth/session";
+import { requireApiStaff } from "@/lib/auth/session";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createLesson, listLessons } from "@/server/admin-lessons";
 
 /** GET /api/admin/lessons?q=&topicId=&status=&scheduledDate=YYYY-MM-DD&page= */
 export const GET = route(async (req) => {
-  await requireApiAdmin();
+  await requireApiStaff();
   const p = new URL(req.url).searchParams;
   const result = await listLessons({
     q: p.get("q") ?? undefined,
@@ -20,7 +20,7 @@ export const GET = route(async (req) => {
 
 /** Creates a lesson as Draft. Never publishes. */
 export const POST = route(async (req) => {
-  const admin = await requireApiAdmin();
+  const admin = await requireApiStaff();
   await enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
   const input = await parseJson(req, lessonInputSchema);
   const lesson = await createLesson(input, admin.id);

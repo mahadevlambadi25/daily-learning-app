@@ -3,7 +3,7 @@ import { DELIVERY_TIMES, MAX_TOPICS, MIN_TOPICS } from "./config";
 import { LEARNER_PASSWORD_MIN } from "./auth/policy";
 import { isValidTimezone } from "./time";
 
-export const LESSON_STATUSES = ["draft", "in_review", "scheduled", "published", "archived"] as const;
+export const LESSON_STATUSES = ["draft", "in_review", "changes_requested", "approved", "scheduled", "published", "archived"] as const;
 export type LessonStatus = (typeof LESSON_STATUSES)[number];
 
 export const RIGHTS_BASES = ["original", "public_domain", "licensed", "other_reviewed"] as const;
@@ -120,8 +120,10 @@ export type LessonInput = z.infer<typeof lessonInputSchema>;
 
 export const LESSON_ACTIONS = [
   "submit",
-  "approve_publish",
-  "approve_schedule",
+  "approve",
+  "request_changes",
+  "publish",
+  "schedule",
   "return_to_draft",
   "reschedule",
   "cancel_schedule",
@@ -131,10 +133,17 @@ export const LESSON_ACTIONS = [
 ] as const;
 export type LessonAction = (typeof LESSON_ACTIONS)[number];
 
+export const REVIEW_COMMENT_MAX = 2000;
+const reviewComment = z.string().trim().min(1, "Write a comment.").max(REVIEW_COMMENT_MAX, `Comment max ${REVIEW_COMMENT_MAX} characters`);
+
 export const lessonActionSchema = z.object({
   action: z.enum(LESSON_ACTIONS),
   scheduledAt: z.string().datetime({ offset: true }).optional(),
+  /** Required for "request_changes"; optional internal note for other review decisions. */
+  comment: z.string().trim().max(REVIEW_COMMENT_MAX, `Comment max ${REVIEW_COMMENT_MAX} characters`).optional(),
 });
+
+export const reviewCommentSchema = z.object({ comment: reviewComment });
 
 export const scheduleSchema = z.object({ scheduledAt: z.string().datetime({ offset: true }) });
 

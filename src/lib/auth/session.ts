@@ -8,11 +8,16 @@ import { generateToken, hashToken } from "./tokens";
 import { isSessionActive, sessionTtlMs } from "./policy";
 import { ApiError } from "@/lib/api";
 import { homeFor, safeNext } from "@/lib/redirects";
+import { capabilitiesFor, type Capabilities } from "./permissions";
 
 export type SessionUser = {
   id: string;
   email: string;
   isAdmin: boolean;
+  /** Role names from the Role table (learner, admin, editor, reviewer, publisher). */
+  roles: string[];
+  /** What this user may do in the editorial workflow. Derived from `roles`, never client-supplied. */
+  caps: Capabilities;
   profile: {
     displayName: string | null;
     timezone: string;
@@ -25,10 +30,11 @@ export type SessionUser = {
 
 /**
  * Creates a DB-backed session and sets the HTTP-only cookie.
- * Lifetime depends on role: 24 hours for admins, 30 days for learners.
+ * Lifetime depends on role: 24 hours for staff (admin/editor/reviewer/publisher), 30 days for learners.
  */
 export async function createSession(userId: string): Promise<void> {
-  const isAdmin = (await prisma.role.count({ where: { userId, role: "admin" } })) > 0;
+  const roles = await prisma.role.findMany({ where: { userId }, select: { role: true } });
+  const isAdmin = capabilitiesFor(roles.map((r) => r.role)).isStaff;
   const token = generateToken();
   const expiresAt = new Date(Date.now() + sessionTtlMs(isAdmin));
   await prisma.session.create({ data: { tokenHash: hashToken(token), userId, expiresAt } });
@@ -63,9 +69,11 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   });
   if (!session || !session.user.profile) return null;
   const { user } = session;
-  const isAdmin = user.roles.some((r) => r.role === "admin");
-  // Enforced on every request, so older 30-day admin sessions are capped at 24h too.
-  if (!isSessionActive(session, isAdmin)) {
+  const roles = user.roles.map((r) => r.role);
+  const caps = capabilitiesFor(roles);
+  const isAdmin = roles.includes("admin");
+  // Enforced on every request, so older 30-day staff sessions are capped at 24h too.
+  if (!isSessionActive(session, caps.isStaff)) {
     await prisma.session.deleteMany({ where: { id: session.id } });
     return null;
   }
@@ -74,6 +82,8 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     id: user.id,
     email: user.email,
     isAdmin,
+    roles,
+    caps,
     profile: {
       displayName: p.displayName,
       timezone: p.timezone,
@@ -96,8 +106,8 @@ export async function redirectIfSignedIn(next?: string): Promise<SessionUser | n
   const user = await getSessionUser();
   if (!user) return null;
   const target = safeNext(next);
-  if (target?.startsWith("/admin") && !user.isAdmin) return user;
-  redirect(target ?? homeFor({ isAdmin: user.isAdmin, onboarded: Boolean(user.profile.onboardedAt) }));
+  if (target?.startsWith("/admin") && !user.caps.isStaff) return user;
+  redirect(target ?? homeFor({ isStaff: user.caps.isStaff, onboarded: Boolean(user.profile.onboardedAt) }));
 }
 
 export async function requirePageUser(opts: { onboarded?: boolean } = { onboarded: true }): Promise<SessionUser> {
@@ -114,6 +124,13 @@ export async function requirePageAdmin(): Promise<SessionUser> {
   return user;
 }
 
+/** Any back-office role (admin, editor, reviewer, publisher). Specific rights are checked per action. */
+export async function requirePageStaff(): Promise<SessionUser> {
+  const user = await getSessionUser();
+  if (!user || !user.caps.isStaff) redirect("/login?next=/admin");
+  return user;
+}
+
 // ---- API guards (route handlers) -------------------------------------------
 
 export async function requireApiUser(): Promise<SessionUser> {
@@ -125,5 +142,12 @@ export async function requireApiUser(): Promise<SessionUser> {
 export async function requireApiAdmin(): Promise<SessionUser> {
   const user = await requireApiUser();
   if (!user.isAdmin) throw new ApiError(403, "forbidden", "Admin access required.");
+  return user;
+}
+
+/** Any back-office role. Per-action rights (author/review/publish) are enforced in the service layer. */
+export async function requireApiStaff(): Promise<SessionUser> {
+  const user = await requireApiUser();
+  if (!user.caps.isStaff) throw new ApiError(403, "forbidden", "Editorial access required.");
   return user;
 }

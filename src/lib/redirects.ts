@@ -4,7 +4,7 @@ export function safeNext(next: string | null | undefined): string | null {
 }
 
 /** Where a signed-in user lands when no ?next= is given. */
-export function homeFor(user: { isAdmin: boolean; onboarded: boolean }): string {
-  if (user.isAdmin) return "/admin";
+export function homeFor(user: { isStaff: boolean; onboarded: boolean }): string {
+  if (user.isStaff) return "/admin";
   return user.onboarded ? "/today" : "/onboarding/topics";
 }

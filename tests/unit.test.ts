@@ -66,8 +66,14 @@ describe("lesson content", () => {
 describe("editorial workflow", () => {
   it("only allows PRD transitions", () => {
     expect(nextStatus("draft", "submit")).toBe("in_review");
-    expect(nextStatus("draft", "approve_publish")).toBeNull();
-    expect(nextStatus("in_review", "approve_schedule")).toBe("scheduled");
+    expect(nextStatus("draft", "publish")).toBeNull();
+    expect(nextStatus("draft", "approve")).toBeNull();
+    expect(nextStatus("in_review", "approve")).toBe("approved");
+    expect(nextStatus("in_review", "request_changes")).toBe("changes_requested");
+    expect(nextStatus("in_review", "publish")).toBeNull();
+    expect(nextStatus("changes_requested", "submit")).toBe("in_review");
+    expect(nextStatus("approved", "publish")).toBe("published");
+    expect(nextStatus("approved", "schedule")).toBe("scheduled");
     expect(nextStatus("published", "unpublish")).toBe("draft");
     expect(nextStatus("archived", "restore")).toBe("draft");
     expect(allowedActions("scheduled")).toEqual(["reschedule", "cancel_schedule"]);

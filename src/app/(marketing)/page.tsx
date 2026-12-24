@@ -11,7 +11,7 @@ import { LinkButton } from "@/components/ui";
 
 export default async function LandingPage() {
   const user = await getSessionUser();
-  if (user) redirect(homeFor({ isAdmin: user.isAdmin, onboarded: Boolean(user.profile.onboardedAt) }));
+  if (user) redirect(homeFor({ isStaff: user.caps.isStaff, onboarded: Boolean(user.profile.onboardedAt) }));
 
   const topics = await getTopicCatalogue();
   const featured = topics.filter((t) => t.isFeatured);
