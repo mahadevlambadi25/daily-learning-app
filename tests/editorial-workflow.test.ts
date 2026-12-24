@@ -13,6 +13,7 @@ import {
   updateLesson,
 } from "@/server/admin-lessons";
 import { getTodayFeed } from "@/server/feed";
+import { getLessonForLearner, verifyLessonLive } from "@/server/lessons";
 import { makeLesson, makeTopic, makeUser, resetDb } from "./helpers";
 
 // ---- API-level tests: the session is mocked, everything else (routes, service, DB) is real ----
@@ -327,13 +328,13 @@ describe("approval queue", () => {
     expect(q.items[0]).toMatchObject({ title: "A lesson", topic: topic.name, status: "in_review" });
     expect(q.items[0].author).toContain("@test.dev");
     expect(q.items[0].submittedAt).toBeTruthy();
-    expect(q.counts).toEqual({ pending: 2, changes: 0, approved: 0 });
+    expect(q.counts).toEqual({ pending: 2, changes: 0, approved: 0, published: 0 });
 
     await applyLessonAction(first.id, "approve", reviewer.id);
     await applyLessonAction(second.id, "request_changes", reviewer.id, undefined, "Needs a source");
     const after = await listApprovalQueue("pending");
     expect(after.items).toHaveLength(0);
-    expect(after.counts).toEqual({ pending: 0, changes: 1, approved: 1 });
+    expect(after.counts).toEqual({ pending: 0, changes: 1, approved: 1, published: 0 });
     expect((await listApprovalQueue("changes")).items[0]).toMatchObject({ id: second.id, feedback: "Needs a source", reviewer: expect.stringContaining("@test.dev") });
     expect((await listApprovalQueue("approved")).items[0].id).toBe(first.id);
   });
@@ -344,6 +345,44 @@ describe("approval queue", () => {
     const q = await listApprovalQueue("pending");
     expect(q.items).toHaveLength(1);
     expect(q.items[0].submittedAt).toBeTruthy();
+  });
+});
+
+describe("publishing is verified against the learner view", () => {
+  it("is not live until published, then learners can open it and it is listed in the Published tab", async () => {
+    const { topic, author, reviewer, publisher, learner } = await setup();
+    const l = await submitted(topic.id, author);
+    expect(await verifyLessonLive(l.id)).toEqual({ live: false });
+    await applyLessonAction(l.id, "approve", reviewer.id);
+    expect(await verifyLessonLive(l.id)).toEqual({ live: false });
+    expect(await getLessonForLearner(l.id, learner.id)).toBeNull();
+    const published = await applyLessonAction(l.id, "publish", publisher.id);
+    const live = await verifyLessonLive(l.id);
+    expect(live).toMatchObject({ live: true, lessonPath: `/lessons/${l.id}`, topicName: topic.name });
+    expect(await getLessonForLearner(l.id, learner.id)).toMatchObject({ id: l.id });
+    const tab = await listApprovalQueue("published");
+    expect(tab.items[0]).toMatchObject({ id: l.id, publishedAt: published.publishedAt?.toISOString() });
+    expect(tab.counts.published).toBe(1);
+  });
+
+  it("reports not live when the topic is inactive", async () => {
+    const { topic, author, reviewer, publisher } = await setup();
+    const l = await submitted(topic.id, author);
+    await applyLessonAction(l.id, "approve", reviewer.id);
+    await applyLessonAction(l.id, "publish", publisher.id);
+    await prisma.topic.update({ where: { id: topic.id }, data: { isActive: false } });
+    expect(await verifyLessonLive(l.id)).toEqual({ live: false });
+  });
+
+  it("returns the verification from the status API when publishing", async () => {
+    const { topic, author, reviewer, publisher } = await setup();
+    const l = await submitted(topic.id, author);
+    await applyLessonAction(l.id, "approve", reviewer.id);
+    const { POST: status } = await import("@/app/api/admin/lessons/[id]/status/route");
+    await signInAs(publisher, ["publisher"]);
+    const body = await (await status(json({ action: "publish" }), ctx(l.id))).json();
+    expect(body.data).toMatchObject({ status: "published", live: { live: true, lessonPath: `/lessons/${l.id}` } });
+    expect(body.data.publishedAt).toBeTruthy();
   });
 });
 

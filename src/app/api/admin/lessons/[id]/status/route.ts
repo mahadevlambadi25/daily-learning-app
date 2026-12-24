@@ -3,6 +3,7 @@ import { lessonActionSchema } from "@/lib/validation";
 import { requireApiStaff } from "@/lib/auth/session";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { applyLessonAction } from "@/server/admin-lessons";
+import { verifyLessonLive } from "@/server/lessons";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -13,5 +14,7 @@ export const POST = route<Ctx>(async (req, { params }) => {
   const { id } = await params;
   const { action, scheduledAt, comment } = await parseJson(req, lessonActionSchema);
   const lesson = await applyLessonAction(id, action, admin.id, scheduledAt, comment);
-  return ok({ id: lesson.id, status: lesson.status, approvedAt: lesson.approvedAt, reviewedAt: lesson.reviewedAt, publishedAt: lesson.publishedAt, scheduledAt: lesson.scheduledAt });
+  // After publishing, confirm with the learners' own rules that the lesson is really reachable.
+  const live = action === "publish" ? await verifyLessonLive(lesson.id) : undefined;
+  return ok({ live, id: lesson.id, status: lesson.status, approvedAt: lesson.approvedAt, reviewedAt: lesson.reviewedAt, publishedAt: lesson.publishedAt, scheduledAt: lesson.scheduledAt });
 });

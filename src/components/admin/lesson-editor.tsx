@@ -11,9 +11,10 @@ import type { AuditEntry } from "@/server/admin-lessons";
 import { Button, Card, cn, FieldError, Input, Label, Select, Textarea } from "../ui";
 import { EMPTY_WORKFLOW, type EditorAccess, type EditorLesson, type EditorTopic, type Question, type Source, type WorkflowInfo } from "./editor-types";
 import { LessonPreview } from "./lesson-preview";
-import { PublishingPanel, type ActionExtra } from "./publishing-panel";
+import { PublishingPanel, type ActionExtra, type FlashMessage } from "./publishing-panel";
 import { ReviewHistory } from "./review-history";
 import { StatusBadge } from "./status-badge";
+import { ConfirmDialog } from "./confirm-dialog";
 
 export type { EditorLesson } from "./editor-types";
 
@@ -97,7 +98,8 @@ export function LessonEditor({
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showIssues, setShowIssues] = useState(false);
-  const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<FlashMessage | null>(null);
+  const [publishOpen, setPublishOpen] = useState(false);
 
   // The status comes from the server (props), so it updates after every refresh.
   const status = initial.status;
@@ -211,7 +213,10 @@ export function LessonEditor({
         return;
       }
     }
-    if (action === "publish" && !confirm("Publish this lesson now? Learners will start receiving it.")) return;
+    if (action === "publish" && !extra.confirmed) {
+      setPublishOpen(true);
+      return;
+    }
     if ((action === "archive" || action === "unpublish") && !confirm(`${ACTION_LABELS[action]}? Learners will stop receiving this lesson.`)) return;
     if (action === "return_to_draft" && !confirm("Return this lesson to draft? Any approval is cleared and it must be submitted again.")) return;
 
@@ -238,7 +243,7 @@ export function LessonEditor({
       setBusy(null);
       return;
     }
-    const res = await api<{ status: string }>(`/api/admin/lessons/${id}/status`, {
+    const res = await api<{ status: string; publishedAt?: string; live?: { live: boolean; lessonPath?: string } }>(`/api/admin/lessons/${id}/status`, {
       method: "POST",
       body: { action, ...(scheduledAtIso ? { scheduledAt: scheduledAtIso } : {}), ...(extra.comment?.trim() ? { comment: extra.comment.trim() } : {}) },
     });
@@ -257,7 +262,17 @@ export function LessonEditor({
       publish: "Lesson published. It is now visible to learners.",
       schedule: "Publishing scheduled.",
     };
-    setMessage({ tone: "success", text: DONE[action] ?? `${ACTION_LABELS[action]}: done.` });
+    if (action === "publish") {
+      const when = new Date(res.data.publishedAt ?? Date.now()).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
+      const live = res.data.live;
+      setMessage({
+        tone: "success",
+        text: live?.live ? `Published on ${when}. Verified: learners can open it now.` : `Published on ${when}, but it is not reachable by learners yet. Check the topic is active.`,
+        ...(live?.live && live.lessonPath ? { href: live.lessonPath, hrefLabel: "View as a learner" } : {}),
+      });
+    } else {
+      setMessage({ tone: "success", text: DONE[action] ?? `${ACTION_LABELS[action]}: done.` });
+    }
     setErrors({});
     if (wasNew) router.replace(`/admin/lessons/${id}`);
     else router.refresh();
@@ -602,6 +617,22 @@ export function LessonEditor({
           )}
         </aside>
       </div>
+
+      {publishOpen && (
+        <ConfirmDialog
+          title="Publish this lesson?"
+          confirmLabel="Publish now"
+          busy={busy === "publish"}
+          onCancel={() => setPublishOpen(false)}
+          onConfirm={async () => {
+            await runAction("publish", { confirmed: true });
+            setPublishOpen(false);
+          }}
+        >
+          <p className="font-semibold break-words">{form.title}</p>
+          <p className="text-muted">It becomes visible to all learners right away. You can unpublish it later.</p>
+        </ConfirmDialog>
+      )}
 
       {/* Mobile action bar: the full panel is below the form on small screens */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/90 px-4 py-3 backdrop-blur-xl lg:hidden">

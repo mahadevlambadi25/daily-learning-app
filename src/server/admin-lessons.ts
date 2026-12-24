@@ -310,18 +310,18 @@ export async function addReviewComment(id: string, actorId: string, comment: str
   await audit(actorId, "comment", id, { status: lesson.status, comment: text });
 }
 
-export type QueueTab = "pending" | "changes" | "approved";
-const QUEUE_STATUS: Record<QueueTab, string> = { pending: "in_review", changes: "changes_requested", approved: "approved" };
+export type QueueTab = "pending" | "changes" | "approved" | "published";
+const QUEUE_STATUS: Record<QueueTab, string> = { pending: "in_review", changes: "changes_requested", approved: "approved", published: "published" };
 
-/** Approval queue: lessons waiting on a reviewer (default), the author, or a publisher. */
+/** Approval queue: lessons waiting on a reviewer (default), the author, or a publisher; plus recently published. */
 export async function listApprovalQueue(tab: QueueTab = "pending") {
   const status = QUEUE_STATUS[tab] ?? "in_review";
   const [rows, grouped] = await Promise.all([
     prisma.lesson.findMany({
       where: { status },
-      // Oldest submission first, so nothing waits forever.
-      orderBy: [{ submittedAt: "asc" }, { updatedAt: "asc" }],
-      take: 100,
+      // Oldest submission first, so nothing waits forever. Published: newest first.
+      orderBy: tab === "published" ? [{ publishedAt: "desc" }, { id: "asc" }] : [{ submittedAt: "asc" }, { updatedAt: "asc" }],
+      take: tab === "published" ? 30 : 100,
       select: {
         id: true,
         title: true,
@@ -335,13 +335,14 @@ export async function listApprovalQueue(tab: QueueTab = "pending") {
         reviewFeedback: true,
         approvedBy: true,
         approvedAt: true,
+        publishedAt: true,
         topic: { select: { id: true, name: true } },
       },
     }),
     prisma.lesson.groupBy({ by: ["status"], where: { status: { in: Object.values(QUEUE_STATUS) } }, _count: { _all: true } }),
   ]);
   const labels = await userLabels(rows.flatMap((r) => [r.createdBy, r.submittedBy, r.reviewedBy, r.approvedBy]));
-  const counts: Record<QueueTab, number> = { pending: 0, changes: 0, approved: 0 };
+  const counts: Record<QueueTab, number> = { pending: 0, changes: 0, approved: 0, published: 0 };
   for (const g of grouped) {
     const tabKey = (Object.keys(QUEUE_STATUS) as QueueTab[]).find((k) => QUEUE_STATUS[k] === g.status);
     if (tabKey) counts[tabKey] = g._count._all;
@@ -353,6 +354,11 @@ export async function listApprovalQueue(tab: QueueTab = "pending") {
       title: r.title,
       status: r.status,
       topic: r.topic.name,
+      createdBy: r.createdBy,
+      submittedBy: r.submittedBy,
+      approvedAt: r.approvedAt?.toISOString() ?? null,
+      approver: r.approvedBy ? (labels.get(r.approvedBy) ?? null) : null,
+      publishedAt: r.publishedAt?.toISOString() ?? null,
       author: labels.get(r.submittedBy ?? r.createdBy ?? "") ?? "Unknown author",
       // Lessons that were put in review before this workflow existed have no submittedAt.
       submittedAt: (r.submittedAt ?? r.updatedAt).toISOString(),

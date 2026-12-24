@@ -10,14 +10,15 @@ import { Alert, Button, Card, cn, FieldError, Input, Label, Textarea } from "../
 import type { EditorAccess, WorkflowInfo } from "./editor-types";
 import { StatusBadge } from "./status-badge";
 
-export type ActionExtra = { comment?: string; scheduledAt?: string };
+export type ActionExtra = { comment?: string; scheduledAt?: string; confirmed?: boolean };
+export type FlashMessage = { tone: "success" | "error"; text: string; href?: string; hrefLabel?: string };
 
 type Props = {
   lessonId?: string;
   status: string;
   dirty: boolean;
   busy: string | null;
-  message: { tone: "success" | "error"; text: string } | null;
+  message: FlashMessage | null;
   access: EditorAccess;
   workflow: WorkflowInfo;
   issues: { errors: string[]; warnings: string[] };
@@ -38,6 +39,59 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     <div className="flex items-start justify-between gap-3 py-1.5 text-sm">
       <dt className="shrink-0 text-muted">{label}</dt>
       <dd className="min-w-0 text-right font-medium break-words">{children}</dd>
+    </div>
+  );
+}
+
+const BANNERS: Record<string, { title: string; tone: string }> = {
+  draft: { title: "Draft", tone: "bg-surface-2" },
+  in_review: { title: "Pending review", tone: "bg-amber-100 dark:bg-amber-900/30" },
+  changes_requested: { title: "Changes requested", tone: "bg-danger-soft" },
+  approved: { title: "Approved", tone: "bg-violet-100 dark:bg-violet-900/30" },
+  scheduled: { title: "Scheduled", tone: "bg-sky-100 dark:bg-sky-900/30" },
+  published: { title: "Published", tone: "bg-success-soft" },
+  archived: { title: "Archived", tone: "bg-surface-2" },
+};
+
+/** One glance: what state the lesson is in, who did it, and when. */
+function StatusBanner({ status, w }: { status: string; w: WorkflowInfo }) {
+  const b = BANNERS[status] ?? BANNERS.draft;
+  const detail: Record<string, React.ReactNode> = {
+    draft: "Only you and other editors can see this.",
+    in_review: "Waiting for a reviewer to approve it or request changes.",
+    changes_requested: "Edit the lesson and resubmit it for approval.",
+    approved: (
+      <>
+        {w.approver ? `Approved by ${w.approver}` : "Approved"}
+        {w.approvedAt && (
+          <>
+            {" on "}
+            <LocalTime iso={w.approvedAt} />
+          </>
+        )}
+        . Ready to publish.
+      </>
+    ),
+    scheduled: w.scheduledAt ? (
+      <>
+        Goes live <LocalTime iso={w.scheduledAt} />.
+      </>
+    ) : (
+      "Scheduled."
+    ),
+    published: w.publishedAt ? (
+      <>
+        Live for learners since <LocalTime iso={w.publishedAt} />.
+      </>
+    ) : (
+      "Live for learners."
+    ),
+    archived: "No longer shown to learners.",
+  };
+  return (
+    <div className={cn("rounded-2xl px-4 py-3", b.tone)} aria-live="polite">
+      <p className="font-display text-lg leading-tight font-semibold">{b.title}</p>
+      <p className="mt-0.5 text-sm text-muted">{detail[status]}</p>
     </div>
   );
 }
@@ -82,7 +136,21 @@ export function PublishingPanel(p: Props) {
         <StatusBadge status={isNew ? "draft" : status} />
       </div>
 
-      {p.message && <Alert tone={p.message.tone === "success" ? "success" : "error"}>{p.message.text}</Alert>}
+      <StatusBanner status={isNew ? "draft" : status} w={w} />
+
+      {p.message && (
+        <Alert tone={p.message.tone === "success" ? "success" : "error"}>
+          {p.message.text}
+          {p.message.href && (
+            <>
+              {" "}
+              <Link href={p.message.href} className="font-semibold underline">
+                {p.message.hrefLabel ?? "Open"}
+              </Link>
+            </>
+          )}
+        </Alert>
+      )}
 
       {/* Reviewer feedback the author needs to act on */}
       {status === "changes_requested" && w.feedback && (
