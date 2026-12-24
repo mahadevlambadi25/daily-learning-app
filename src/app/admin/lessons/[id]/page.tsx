@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requirePageStaff } from "@/lib/auth/session";
-import { getAuditTrail, getLessonForEdit } from "@/server/admin-lessons";
+import { getAuditTrail, getLessonForEdit, hasOtherReviewer } from "@/server/admin-lessons";
 import { editorAccessFor, workflowInfoFor } from "@/server/editor-access";
 import { getTopicCatalogue } from "@/server/topics";
 import { LessonEditor, type EditorLesson } from "@/components/admin/lesson-editor";
@@ -19,7 +19,11 @@ export default async function EditLessonPage({ params, searchParams }: Props) {
   const user = await requirePageStaff();
   const [lesson, topics, audit] = await Promise.all([getLessonForEdit(id), getTopicCatalogue(), getAuditTrail(id)]);
   if (!lesson) notFound();
-  const [workflow, access] = [await workflowInfoFor(lesson), editorAccessFor(user, lesson)];
+  const [workflow, baseAccess] = [await workflowInfoFor(lesson), editorAccessFor(user, lesson)];
+  const noOtherReviewer = baseAccess.reviewBlockedReason !== null && !(await hasOtherReviewer(user.id));
+  const access = noOtherReviewer
+    ? { ...baseAccess, reviewBlockedReason: `${baseAccess.reviewBlockedReason} No other reviewer exists yet: an admin can assign the Reviewer role in Admin → Users.` }
+    : baseAccess;
 
   const initial: EditorLesson = {
     id: lesson.id,

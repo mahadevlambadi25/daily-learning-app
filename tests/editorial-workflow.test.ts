@@ -506,3 +506,25 @@ describe("API routes enforce permissions on the server", () => {
     expect(await prisma.lesson.count()).toBe(0);
   });
 });
+
+describe("approval queue helpers", () => {
+  it("knows whether anyone else can review", async () => {
+    const { hasOtherReviewer } = await import("@/server/admin-lessons");
+    const solo = await makeUser({ admin: true });
+    expect(await hasOtherReviewer(solo.id)).toBe(false);
+    await makeUser({ roles: ["editor"] });
+    expect(await hasOtherReviewer(solo.id)).toBe(false);
+    await makeUser({ roles: ["reviewer"] });
+    expect(await hasOtherReviewer(solo.id)).toBe(true);
+  });
+
+  it("flags published lessons as live only when learners can open them", async () => {
+    const { topic, author, reviewer, publisher } = await setup();
+    const l = await submitted(topic.id, author);
+    await applyLessonAction(l.id, "approve", reviewer.id);
+    await applyLessonAction(l.id, "publish", publisher.id);
+    expect((await listApprovalQueue("published")).items[0].isLive).toBe(true);
+    await prisma.topic.update({ where: { id: topic.id }, data: { isActive: false } });
+    expect((await listApprovalQueue("published")).items[0].isLive).toBe(false);
+  });
+});

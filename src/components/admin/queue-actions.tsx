@@ -5,7 +5,7 @@ import { useState } from "react";
 import { CheckCircle2, ExternalLink, Lock, Rocket } from "lucide-react";
 import { api } from "@/lib/client-api";
 import { REVIEW_COMMENT_MAX } from "@/lib/validation";
-import { Alert, Button, FieldError, Label, Textarea } from "../ui";
+import { Alert, Button, buttonClass, FieldError, Label, Textarea } from "../ui";
 import { ConfirmDialog } from "./confirm-dialog";
 import { StatusBadge } from "./status-badge";
 
@@ -18,6 +18,8 @@ type Props = {
   /** Why a reviewer can't decide (e.g. they created the lesson). */
   blockedReason: string | null;
   publishedAt: string | null;
+  /** Server-checked: learners can open it right now. */
+  isLive?: boolean;
   /** "row" = table cells, "card" = stacked layout for phones. */
   variant: "row" | "card";
 };
@@ -26,7 +28,7 @@ type Live = { live: boolean; lessonPath?: string } | undefined;
 const fmt = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** Status badge + the actions this user may take, with in-place results (no page reload). */
-export function QueueStatusActions({ id, title, status: initialStatus, can, blockedReason, publishedAt: initialPublished, variant }: Props) {
+export function QueueStatusActions({ id, title, status: initialStatus, can, blockedReason, publishedAt: initialPublished, isLive, variant }: Props) {
   const [status, setStatus] = useState(initialStatus);
   const [publishedAt, setPublishedAt] = useState(initialPublished);
   const [live, setLive] = useState<Live>();
@@ -57,6 +59,8 @@ export function QueueStatusActions({ id, title, status: initialStatus, can, bloc
 
   const badge = <StatusBadge status={status} />;
   const lessonHref = `/admin/lessons/${id}`;
+  // Pending lessons are opened with "Review"; everything else is just opened.
+  const openLabel = status === "in_review" ? "Review" : status === "published" ? "View lesson" : "Open lesson";
 
   const actions = (
     <div className="space-y-2">
@@ -87,10 +91,19 @@ export function QueueStatusActions({ id, title, status: initialStatus, can, bloc
       {status === "approved" && !can.publish && <p className="text-xs text-muted">Approved. Waiting for a publisher.</p>}
 
       {status === "published" && publishedAt && (
-        <p className="text-xs">
-          <span className="font-semibold text-success">Published {fmt(publishedAt)}</span>
-          {live?.live && <span className="text-muted"> · verified live for learners</span>}
-        </p>
+        <div className="space-y-0.5 text-xs">
+          {(live?.live || (isLive && !live)) ? (
+            <p className="inline-flex items-center gap-1.5 font-semibold text-success">
+              <span className="size-2 rounded-full bg-success" aria-hidden /> Live
+            </p>
+          ) : (
+            <p className="font-semibold text-accent">Published, but not reachable by learners (inactive topic)</p>
+          )}
+          <p className="text-muted">
+            Published {fmt(publishedAt)}
+            {live?.live && " · verified live for learners"}
+          </p>
+        </div>
       )}
       {status === "published" && live?.live && live.lessonPath && (
         <Link href={live.lessonPath} className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
@@ -107,8 +120,8 @@ export function QueueStatusActions({ id, title, status: initialStatus, can, bloc
           {error}
         </Alert>
       )}
-      <Link href={lessonHref} className="block text-xs font-semibold text-muted underline-offset-2 hover:text-ink hover:underline">
-        Open lesson
+      <Link href={lessonHref} aria-label={`${openLabel} ${title}`} className={buttonClass("secondary", "sm", "w-fit")}>
+        {openLabel}
       </Link>
     </div>
   );
