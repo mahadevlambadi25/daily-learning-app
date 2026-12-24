@@ -12,6 +12,25 @@ async function assertPublished(lessonId: string) {
   return lesson;
 }
 
+/**
+ * Re-reads a lesson with the exact rules learners are subject to (published, publish time reached,
+ * topic active) and reports whether they can open it. Used to confirm a publish really went live.
+ */
+export async function verifyLessonLive(lessonId: string) {
+  const lesson = await prisma.lesson.findFirst({
+    where: { id: lessonId, ...PUBLISHED, publishedAt: { lte: new Date() }, topic: { isActive: true } },
+    select: { id: true, publishedAt: true, topic: { select: { slug: true, name: true } } },
+  });
+  if (!lesson) return { live: false as const };
+  return {
+    live: true as const,
+    publishedAt: lesson.publishedAt?.toISOString() ?? null,
+    lessonPath: `/lessons/${lesson.id}`,
+    topicPath: `/topics/${lesson.topic.slug}`,
+    topicName: lesson.topic.name,
+  };
+}
+
 /** Full lesson for the learner view. Drafts are never exposed; quiz answers stay server-side. */
 export async function getLessonForLearner(lessonId: string, userId: string) {
   const lesson = await prisma.lesson.findFirst({
