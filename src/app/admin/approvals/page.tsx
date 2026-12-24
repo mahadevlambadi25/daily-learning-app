@@ -3,10 +3,10 @@ import Link from "next/link";
 import { CheckCircle2, Inbox } from "lucide-react";
 import { requirePageStaff } from "@/lib/auth/session";
 import { canPerform } from "@/lib/lesson-workflow";
-import { listApprovalQueue, type QueueTab } from "@/server/admin-lessons";
+import { hasOtherReviewer, listApprovalQueue, type QueueTab } from "@/server/admin-lessons";
 import { LocalTime } from "@/components/local-time";
 import { QueueStatusActions } from "@/components/admin/queue-actions";
-import { EmptyState } from "@/components/ui";
+import { Alert, EmptyState } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Approval queue" };
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export default async function ApprovalQueuePage({ searchParams }: { searchParams
   const user = await requirePageStaff();
   const { tab: rawTab } = await searchParams;
   const tab: QueueTab = TABS.some((t) => t.key === rawTab) ? (rawTab as QueueTab) : "pending";
-  const { items, counts } = await listApprovalQueue(tab);
+  const [{ items, counts }, otherReviewer] = await Promise.all([listApprovalQueue(tab), hasOtherReviewer(user.id)]);
   const current = TABS.find((t) => t.key === tab)!;
 
   // What THIS user may do with each lesson (the API re-checks on every click).
@@ -37,12 +37,33 @@ export default async function ApprovalQueuePage({ searchParams }: { searchParams
       when: tab === "published" && l.publishedAt ? l.publishedAt : l.submittedAt,
     };
   });
+  // The usual reason Approve/Publish "don't show": the user wrote the lesson and nobody else can review it.
+  const stuck = tab === "pending" && user.caps.canReview && rows.some((r) => !r.can.approve && r.blockedReason);
   const blockedReasonFor = (r: (typeof rows)[number]) => (r.can.approve ? null : r.blockedReason);
 
   return (
     <div>
       <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">Approval queue</h1>
       <p className="mt-1 text-muted">Review submitted lessons, approve them, and publish approved lessons to learners. Oldest first.</p>
+
+      {stuck && !otherReviewer && (
+        <Alert className="mt-5">
+          <strong>Why can&apos;t I approve or publish?</strong> A lesson can only be approved by someone other than its author, and only approved lessons can be published. No other reviewer exists yet.
+          {user.isAdmin ? (
+            <>
+              {" "}
+              Give a teammate the Reviewer role in <Link href="/admin/users" className="font-semibold underline">Admin → Users</Link>.
+            </>
+          ) : (
+            " Ask an admin to assign a reviewer."
+          )}
+        </Alert>
+      )}
+      {stuck && otherReviewer && (
+        <Alert className="mt-5">
+          Lessons you wrote can&apos;t be approved by you (four-eyes rule). Another reviewer or admin needs to approve them; once approved they move to the <strong>Approved</strong> tab, where <strong>Publish Lesson</strong> appears.
+        </Alert>
+      )}
 
       <div role="tablist" aria-label="Queue" className="no-scrollbar mt-6 flex gap-2 overflow-x-auto">
         {TABS.map((t) => (
@@ -91,7 +112,7 @@ export default async function ApprovalQueuePage({ searchParams }: { searchParams
                     <td className="px-5 py-4 align-top whitespace-nowrap text-muted">
                       <LocalTime iso={l.when} />
                     </td>
-                    <QueueStatusActions variant="row" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} publishedAt={l.publishedAt} />
+                    <QueueStatusActions variant="row" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} publishedAt={l.publishedAt} isLive={l.isLive} />
                   </tr>
                 ))}
               </tbody>
@@ -108,7 +129,7 @@ export default async function ApprovalQueuePage({ searchParams }: { searchParams
                     </p>
                     {l.feedback && tab === "changes" && <p className="mt-1 line-clamp-2 text-xs text-muted">“{l.feedback}”</p>}
                   </div>
-                  <QueueStatusActions variant="card" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} publishedAt={l.publishedAt} />
+                  <QueueStatusActions variant="card" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} publishedAt={l.publishedAt} isLive={l.isLive} />
                 </li>
               ))}
             </ul>

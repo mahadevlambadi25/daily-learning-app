@@ -310,6 +310,11 @@ export async function addReviewComment(id: string, actorId: string, comment: str
   await audit(actorId, "comment", id, { status: lesson.status, comment: text });
 }
 
+/** True when at least one other account (admin or reviewer) could review lessons this user wrote. */
+export async function hasOtherReviewer(userId: string): Promise<boolean> {
+  return (await prisma.role.count({ where: { role: { in: ["admin", "reviewer"] }, userId: { not: userId } } })) > 0;
+}
+
 export type QueueTab = "pending" | "changes" | "approved" | "published";
 const QUEUE_STATUS: Record<QueueTab, string> = { pending: "in_review", changes: "changes_requested", approved: "approved", published: "published" };
 
@@ -336,7 +341,7 @@ export async function listApprovalQueue(tab: QueueTab = "pending") {
         approvedBy: true,
         approvedAt: true,
         publishedAt: true,
-        topic: { select: { id: true, name: true } },
+        topic: { select: { id: true, name: true, isActive: true } },
       },
     }),
     prisma.lesson.groupBy({ by: ["status"], where: { status: { in: Object.values(QUEUE_STATUS) } }, _count: { _all: true } }),
@@ -359,6 +364,8 @@ export async function listApprovalQueue(tab: QueueTab = "pending") {
       approvedAt: r.approvedAt?.toISOString() ?? null,
       approver: r.approvedBy ? (labels.get(r.approvedBy) ?? null) : null,
       publishedAt: r.publishedAt?.toISOString() ?? null,
+      // Same rule learners are subject to: published, publish time reached, topic active.
+      isLive: r.status === "published" && !!r.publishedAt && r.publishedAt <= new Date() && r.topic.isActive,
       author: labels.get(r.submittedBy ?? r.createdBy ?? "") ?? "Unknown author",
       // Lessons that were put in review before this workflow existed have no submittedAt.
       submittedAt: (r.submittedAt ?? r.updatedAt).toISOString(),
