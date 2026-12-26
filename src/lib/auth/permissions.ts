@@ -14,6 +14,8 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export type Capabilities = {
   /** Any back-office access (can open /admin lessons). */
   isStaff: boolean;
+  /** The admin role itself (not editor/reviewer/publisher). Required for Admin Override Approval. */
+  isAdmin: boolean;
   canAuthor: boolean;
   canReview: boolean;
   canPublish: boolean;
@@ -24,6 +26,7 @@ export function capabilitiesFor(roles: readonly string[]): Capabilities {
   const admin = has("admin");
   return {
     isStaff: STAFF_ROLES.some(has),
+    isAdmin: admin,
     canAuthor: admin || has("editor"),
     canReview: admin || has("reviewer"),
     canPublish: admin || has("publisher"),
@@ -31,13 +34,10 @@ export function capabilitiesFor(roles: readonly string[]): Capabilities {
 }
 
 /**
- * Four-eyes rule: whoever created or submitted a lesson may not approve it. A single-admin
- * deployment can opt out with ALLOW_SELF_APPROVAL=true (the previous behaviour).
+ * Four-eyes rule: whoever created or submitted a lesson may not approve it or request changes.
+ * There is no configuration switch for this. The only sanctioned exception is the audited,
+ * confirmed, admin-only "admin_override_approve" action (see lesson-workflow.ts).
  */
-export function selfApprovalAllowed(): boolean {
-  return process.env.ALLOW_SELF_APPROVAL === "true";
-}
-
 export function isLessonAuthor(lesson: { createdBy: string | null; submittedBy: string | null }, userId: string): boolean {
   return lesson.createdBy === userId || lesson.submittedBy === userId;
 }

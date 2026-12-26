@@ -94,11 +94,7 @@ async function submitted(topicId: string, author: Staff) {
 
 beforeEach(async () => {
   current = null;
-  delete process.env.ALLOW_SELF_APPROVAL;
   await resetDb();
-});
-afterEach(() => {
-  delete process.env.ALLOW_SELF_APPROVAL;
 });
 
 describe("draft creation and editing", () => {
@@ -228,13 +224,13 @@ describe("separation of duties", () => {
     expect((await prisma.lesson.findUniqueOrThrow({ where: { id: l.id } })).status).toBe("in_review");
   });
 
-  it("applies to admins too, unless self-approval is explicitly enabled", async () => {
+  it("applies to admins too: normal approve and request-changes on their own lesson are refused", async () => {
     const { topic } = await setup();
     const admin = await makeUser({ admin: true });
     const l = await submitted(topic.id, admin);
     await expectApiError(applyLessonAction(l.id, "approve", admin.id), 403);
-    process.env.ALLOW_SELF_APPROVAL = "true";
-    expect((await applyLessonAction(l.id, "approve", admin.id)).status).toBe("approved");
+    await expectApiError(applyLessonAction(l.id, "request_changes", admin.id, undefined, "x"), 403);
+    expect((await prisma.lesson.findUniqueOrThrow({ where: { id: l.id } })).status).toBe("in_review");
   });
 
   it("lets a different admin approve", async () => {
@@ -396,8 +392,8 @@ describe("role-based permissions (pure rules used by the UI)", () => {
     expect(names("draft", ["reviewer"], "r")).toEqual([]);
     expect(names("in_review", ["reviewer"], "r")).toEqual(["approve", "request_changes", "return_to_draft"]);
     expect(names("in_review", ["editor"], "author")).toEqual(["return_to_draft"]);
-    expect(names("in_review", ["admin"], "author")).toEqual(["return_to_draft"]); // own lesson
-    expect(names("in_review", ["admin"], "someone-else")).toEqual(["approve", "request_changes", "return_to_draft"]);
+    expect(names("in_review", ["admin"], "author")).toEqual(["admin_override_approve", "return_to_draft"]); // own lesson: normal approval blocked, override allowed
+    expect(names("in_review", ["admin"], "someone-else")).toEqual(["admin_override_approve", "approve", "request_changes", "return_to_draft"]);
     expect(names("approved", ["reviewer"], "r")).toEqual(["return_to_draft"]);
     expect(names("approved", ["publisher"], "p")).toEqual(["publish", "return_to_draft", "schedule"]);
     expect(names("published", ["editor"], "author")).toEqual([]);
@@ -422,12 +418,12 @@ describe("role-based permissions (pure rules used by the UI)", () => {
   });
 
   it("never grants staff rights to learners", () => {
-    expect(capabilitiesFor(["learner"])).toEqual({ isStaff: false, canAuthor: false, canReview: false, canPublish: false });
-    const all: LessonAction[] = ["submit", "approve", "request_changes", "publish", "schedule", "return_to_draft", "reschedule", "cancel_schedule", "unpublish", "archive", "restore"];
+    expect(capabilitiesFor(["learner"])).toEqual({ isStaff: false, isAdmin: false, canAuthor: false, canReview: false, canPublish: false });
+    const all: LessonAction[] = ["submit", "approve", "admin_override_approve", "request_changes", "publish", "schedule", "return_to_draft", "reschedule", "cancel_schedule", "unpublish", "archive", "restore"];
     for (const status of ["draft", "in_review", "changes_requested", "approved", "scheduled", "published", "archived"]) {
       expect(permittedActions(status, capabilitiesFor(["learner"]), lesson, "l")).toEqual([]);
     }
-    expect(all.length).toBe(11);
+    expect(all.length).toBe(12);
   });
 });
 

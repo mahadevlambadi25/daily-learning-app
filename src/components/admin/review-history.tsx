@@ -9,6 +9,7 @@ const EXTRA_LABELS: Record<string, string> = {
   create: "Created",
   update: "Edited",
   comment: "Comment",
+  ADMIN_OVERRIDE_APPROVAL: "Approved via Admin Override",
   auto_publish: "Auto-published (schedule)",
   ai_draft: "AI draft generated",
 };
@@ -39,7 +40,7 @@ export function ReviewHistory({ entries }: { entries: AuditEntry[] }) {
       </h2>
       <ol className="mt-3 space-y-3 text-sm">
         {entries.map((a) => (
-          <li key={a.id} className={cn("rounded-2xl", a.comment ? "bg-surface-2/70 p-3" : "")}>
+          <li key={a.id} className={cn("rounded-2xl", a.action === "ADMIN_OVERRIDE_APPROVAL" ? "bg-amber-50 p-3 dark:bg-amber-950/30" : a.comment ? "bg-surface-2/70 p-3" : "")}>
             <div className="flex items-start justify-between gap-3">
               <span className="flex items-center gap-1.5 font-medium">
                 {a.action === "comment" && <MessageSquare className="size-3.5 text-muted" aria-hidden />}

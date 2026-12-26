@@ -6,8 +6,7 @@ Nothing here has been run against production. Each step needs an owner's go-ahea
 - [ ] `main` is green: `npx tsc --noEmit`, `npm test` (155 tests), `npm run build`.
 - [ ] Take a Neon backup point (branch or restore point) of the production database. The migration is additive, but a restore point makes rollback trivial.
 - [ ] Decide the approval model:
-  - [ ] Two or more people: leave `ALLOW_SELF_APPROVAL` unset (four-eyes rule on).
-  - [ ] One person only: set `ALLOW_SELF_APPROVAL=true` in Vercel **Production**, and plan to turn it off later.
+  - [ ] Four-eyes is always on; there is no setting to disable it. A one-person team uses **Admin Override Approval** on the lesson page (admin only, confirmed, audited).
 
 ## 1. Database migration (runs during the Vercel build)
 - `20261224000000_editorial_workflow` adds six **nullable** columns to `Lesson` (`submittedAt`, `submittedBy`, `reviewedAt`, `reviewedBy`, `reviewFeedback`, `publishedBy`). No rows are rewritten, no statuses change, no existing lesson or account is touched.

@@ -93,9 +93,14 @@ export function QueueStatusActions({ id, title, status: initialStatus, can, bloc
             <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {blockedReason}
           </p>
           {canManageUsers && (
-            <Link href="/admin/users" className="text-xs font-semibold text-accent underline-offset-2 hover:underline">
-              Assign a Reviewer in Admin → Users
-            </Link>
+            <div className="flex flex-col gap-1">
+              <Link href="/admin/users" className="text-xs font-semibold text-accent underline-offset-2 hover:underline">
+                Assign a Reviewer in Admin → Users
+              </Link>
+              <Link href={lessonHref} className="text-xs font-semibold text-amber-800 underline-offset-2 hover:underline dark:text-amber-200">
+                Or open the lesson to use Admin Override
+              </Link>
+            </div>
           )}
         </div>
       )}

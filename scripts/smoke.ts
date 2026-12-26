@@ -192,29 +192,28 @@ async function main() {
   check("admin role can't be granted here (400)", (await admin.req("PUT", `/api/admin/users/${rvId}/roles`, { roles: ["admin"], confirm: true })).status === 400);
   check("admin grants Reviewer", (await admin.req("PUT", `/api/admin/users/${rvId}/roles`, { roles: ["reviewer"], confirm: true })).json?.data?.roles?.[0] === "reviewer");
   check("reviewer cannot manage roles (403)", (await rv.req("PUT", `/api/admin/users/${rvId}/roles`, { roles: ["publisher"], confirm: true })).status === 403);
+  check("reviewer cannot use Admin Override (403)", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "admin_override_approve", confirmOverride: true })).status === 403);
+  check("Admin Override without confirmation is refused (400)", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "admin_override_approve" })).status === 400);
   check("reviewer cannot create lessons (403)", (await rv.req("POST", "/api/admin/lessons", full)).status === 403);
   check("Users & roles and Approvals pages render for admin", (await admin.req("GET", "/admin/users")).status === 200 && (await admin.req("GET", "/admin/approvals")).status === 200);
 
   console.log("\nReview, approval and publishing");
   check("learner cannot approve (403)", (await a.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "approve" })).status === 403);
-  const selfApprove = await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "approve" });
-  const fourEyes = selfApprove.status === 403;
-  check(fourEyes ? "author cannot approve their own lesson (403)" : "self-approval enabled on this server (ALLOW_SELF_APPROVAL)", fourEyes || selfApprove.json?.data?.status === "approved");
-  if (fourEyes) {
-    check("reviewer sees the lesson in the Approvals queue", (await rv.req("GET", "/api/admin/lessons/queue")).json?.data?.some((l: any) => l.id === draftId));
-    check("Approvals page renders for reviewer", (await rv.req("GET", "/admin/approvals")).status === 200);
-    check("request changes without feedback rejected (400)", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "request_changes" })).status === 400);
-    check("reviewer adds an internal comment", (await rv.req("POST", `/api/admin/lessons/${draftId}/comments`, { comment: "Smoke: please double-check the sources." })).status === 201);
-    check("reviewer requests changes", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "request_changes", comment: "Smoke: add a second source." })).json?.data?.status === "changes_requested");
-    check("reviewer cannot edit content (403)", (await rv.req("PATCH", `/api/admin/lessons/${draftId}`, full)).status === 403);
-    check("author edits after changes requested", (await admin.req("PATCH", `/api/admin/lessons/${draftId}`, { ...full, hook: "A sharper hook." })).status === 200);
-    check("author resubmits", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "submit" })).json?.data?.status === "in_review");
-    check("content is locked while pending review (409)", (await admin.req("PATCH", `/api/admin/lessons/${draftId}`, full)).status === 409);
-    check("reviewer approves", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "approve", comment: "Looks good." })).json?.data?.status === "approved");
-    check("learner still cannot read an approved lesson (404)", (await a.req("GET", `/api/lessons/${draftId}`)).status === 404);
-    check("schedule in the past rejected for an approved lesson (400)", (await admin.req("POST", `/api/admin/lessons/${draftId}/schedule`, { scheduledAt: "2020-01-01T00:00:00Z" })).status === 400);
-    check("reviewer cannot publish (403)", (await rv.req("POST", `/api/admin/lessons/${draftId}/publish`)).status === 403);
-  }
+  check("author cannot approve their own lesson (403)", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "approve" })).status === 403);
+  check("author cannot request changes on their own lesson (403)", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "request_changes", comment: "x" })).status === 403);
+  check("reviewer sees the lesson in the Approvals queue", (await rv.req("GET", "/api/admin/lessons/queue")).json?.data?.some((l: any) => l.id === draftId));
+  check("Approvals page renders for reviewer", (await rv.req("GET", "/admin/approvals")).status === 200);
+  check("request changes without feedback rejected (400)", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "request_changes" })).status === 400);
+  check("reviewer adds an internal comment", (await rv.req("POST", `/api/admin/lessons/${draftId}/comments`, { comment: "Smoke: please double-check the sources." })).status === 201);
+  check("reviewer requests changes", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "request_changes", comment: "Smoke: add a second source." })).json?.data?.status === "changes_requested");
+  check("reviewer cannot edit content (403)", (await rv.req("PATCH", `/api/admin/lessons/${draftId}`, full)).status === 403);
+  check("author edits after changes requested", (await admin.req("PATCH", `/api/admin/lessons/${draftId}`, { ...full, hook: "A sharper hook." })).status === 200);
+  check("author resubmits", (await admin.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "submit" })).json?.data?.status === "in_review");
+  check("content is locked while pending review (409)", (await admin.req("PATCH", `/api/admin/lessons/${draftId}`, full)).status === 409);
+  check("reviewer approves", (await rv.req("POST", `/api/admin/lessons/${draftId}/status`, { action: "approve", comment: "Looks good." })).json?.data?.status === "approved");
+  check("learner still cannot read an approved lesson (404)", (await a.req("GET", `/api/lessons/${draftId}`)).status === 404);
+  check("schedule in the past rejected for an approved lesson (400)", (await admin.req("POST", `/api/admin/lessons/${draftId}/schedule`, { scheduledAt: "2020-01-01T00:00:00Z" })).status === 400);
+  check("reviewer cannot publish (403)", (await rv.req("POST", `/api/admin/lessons/${draftId}/publish`)).status === 403);
   const pub = await admin.req("POST", `/api/admin/lessons/${draftId}/publish`);
   check("published by a publisher", pub.json?.data?.status === "published");
   check("audit trail records the review", (await admin.req("GET", `/api/admin/lessons/${draftId}/comments`)).json?.data?.some((e: any) => e.action === "approve" || e.action === "request_changes") ?? false);
@@ -224,6 +223,19 @@ async function main() {
   check("AI drafting is admin-only (403)", (await a.req("POST", "/api/admin/lessons/generate", { topicId: ids[0], objective: "Explain compound interest simply" })).status === 403);
   check("admin preview renders", (await admin.req("GET", `/admin/lessons/${draftId}/preview`)).status === 200);
   check("admin pages render", (await admin.req("GET", "/admin")).status === 200 && (await admin.req("GET", "/admin/overview")).status === 200);
+
+  console.log("\nAdmin Override Approval");
+  const ovId = (await admin.req("POST", "/api/admin/lessons", { ...full, title: `Smoke override lesson ${stamp}` })).json?.data?.id;
+  check("override test lesson created", !!ovId);
+  check("override test lesson submitted", (await admin.req("POST", `/api/admin/lessons/${ovId}/status`, { action: "submit" })).json?.data?.status === "in_review");
+  check("normal approve of your own lesson still refused (403)", (await admin.req("POST", `/api/admin/lessons/${ovId}/status`, { action: "approve" })).status === 403);
+  check("override without confirmation refused (400)", (await admin.req("POST", `/api/admin/lessons/${ovId}/status`, { action: "admin_override_approve" })).status === 400);
+  check("learner cannot use the override (403)", (await a.req("POST", `/api/admin/lessons/${ovId}/status`, { action: "admin_override_approve", confirmOverride: true })).status === 403);
+  check("admin override approves their own lesson", (await admin.req("POST", `/api/admin/lessons/${ovId}/status`, { action: "admin_override_approve", confirmOverride: true })).json?.data?.status === "approved");
+  check("override is recorded in the audit log", (await admin.req("GET", `/api/admin/lessons/${ovId}/comments`)).json?.data?.some((e: any) => e.action === "ADMIN_OVERRIDE_APPROVAL"));
+  check("second override on an approved lesson refused (409)", (await admin.req("POST", `/api/admin/lessons/${ovId}/status`, { action: "admin_override_approve", confirmOverride: true })).status === 409);
+  await admin.req("POST", `/api/admin/lessons/${ovId}/status`, { action: "return_to_draft" });
+  check("override test lesson cleaned up (204)", (await admin.req("DELETE", `/api/admin/lessons/${ovId}`)).status === 204);
 
   console.log("\nScheduled job");
   const secret = env("CRON_SECRET");

@@ -121,6 +121,7 @@ export type LessonInput = z.infer<typeof lessonInputSchema>;
 export const LESSON_ACTIONS = [
   "submit",
   "approve",
+  "admin_override_approve",
   "request_changes",
   "publish",
   "schedule",
@@ -139,6 +140,8 @@ const reviewComment = z.string().trim().min(1, "Write a comment.").max(REVIEW_CO
 export const lessonActionSchema = z.object({
   action: z.enum(LESSON_ACTIONS),
   scheduledAt: z.string().datetime({ offset: true }).optional(),
+  /** Must be true for "admin_override_approve": the server refuses the override without it. */
+  confirmOverride: z.boolean().optional(),
   /** Required for "request_changes"; optional internal note for other review decisions. */
   comment: z.string().trim().max(REVIEW_COMMENT_MAX, `Comment max ${REVIEW_COMMENT_MAX} characters`).optional(),
 });
