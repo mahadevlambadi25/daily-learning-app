@@ -36,6 +36,8 @@ export type WorkflowInfo = {
   feedback: string | null;
   approvedAt: string | null;
   approver: string | null;
+  /** The current approval was made with Admin Override (bypassing four-eyes). */
+  approvedByOverride: boolean;
   publishedAt: string | null;
   publisher: string | null;
   scheduledAt: string | null;
@@ -67,6 +69,7 @@ export const EMPTY_WORKFLOW: WorkflowInfo = {
   feedback: null,
   approvedAt: null,
   approver: null,
+  approvedByOverride: false,
   publishedAt: null,
   publisher: null,
   scheduledAt: null,

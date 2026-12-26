@@ -1,6 +1,6 @@
 import type { LessonAction, LessonStatus } from "./validation";
 import { wordCount } from "./lesson-content";
-import { isLessonAuthor, selfApprovalAllowed, type Capabilities } from "./auth/permissions";
+import { isLessonAuthor, type Capabilities } from "./auth/permissions";
 
 /**
  * Stored status values stay lowercase and backwards compatible ("in_review" is what the UI calls
@@ -26,7 +26,7 @@ export const STATUS_LABELS: Record<LessonStatus, string> = {
 const ACTIONS: Record<LessonStatus, Partial<Record<LessonAction, LessonStatus>>> = {
   draft: { submit: "in_review", archive: "archived" },
   changes_requested: { submit: "in_review", return_to_draft: "draft", archive: "archived" },
-  in_review: { approve: "approved", request_changes: "changes_requested", return_to_draft: "draft" },
+  in_review: { approve: "approved", admin_override_approve: "approved", request_changes: "changes_requested", return_to_draft: "draft" },
   approved: { publish: "published", schedule: "scheduled", return_to_draft: "draft" },
   scheduled: { reschedule: "scheduled", cancel_schedule: "approved" },
   published: { unpublish: "draft", archive: "archived" },
@@ -43,7 +43,7 @@ export function nextStatus(status: string, action: LessonAction): LessonStatus |
 }
 
 /** Actions that require the lesson to pass the full content checklist. */
-export const ACTIONS_REQUIRING_COMPLETE = new Set<LessonAction>(["submit", "approve", "publish", "schedule", "reschedule"]);
+export const ACTIONS_REQUIRING_COMPLETE = new Set<LessonAction>(["submit", "approve", "admin_override_approve", "publish", "schedule", "reschedule"]);
 
 /** Actions that must carry a reviewer comment. */
 export const ACTIONS_REQUIRING_COMMENT = new Set<LessonAction>(["request_changes"]);
@@ -51,6 +51,7 @@ export const ACTIONS_REQUIRING_COMMENT = new Set<LessonAction>(["request_changes
 export const ACTION_LABELS: Record<LessonAction, string> = {
   submit: "Submit for approval",
   approve: "Approve",
+  admin_override_approve: "Admin Override Approval",
   request_changes: "Request changes",
   publish: "Publish lesson",
   schedule: "Schedule publishing",
@@ -61,6 +62,15 @@ export const ACTION_LABELS: Record<LessonAction, string> = {
   archive: "Archive",
   restore: "Restore to draft",
 };
+
+/** Actions the UI must confirm in a dialog first. The server independently requires `confirmOverride` for the override. */
+export function needsConfirmation(action: LessonAction): boolean {
+  return action === "publish" || action === "admin_override_approve";
+}
+
+/** Exact wording shown before an Admin Override Approval is sent. */
+export const ADMIN_OVERRIDE_WARNING =
+  "You are approving this lesson using Admin Override. This action bypasses the normal four-eyes review rule and will be recorded in the audit log. Do you want to continue?";
 
 /** Statuses in which the content fields may be edited. */
 export function isEditableStatus(status: string): boolean {
@@ -96,10 +106,14 @@ export function canPerform(
     case "approve":
     case "request_changes":
       if (!caps.canReview) return { ok: false, reason: "Only reviewers can approve or request changes." };
-      if (!selfApprovalAllowed() && isLessonAuthor(lesson, userId)) {
+      if (isLessonAuthor(lesson, userId)) {
         return { ok: false, reason: "You can't review a lesson you created or submitted. Ask another reviewer." };
       }
       return { ok: true };
+    case "admin_override_approve":
+      // Role-based and deliberately separate from reviewer rights: only the admin role itself.
+      // The author may use it on their own lesson; that is the point of the override.
+      return caps.isAdmin ? { ok: true } : { ok: false, reason: "Only admins can use Admin Override Approval." };
     case "publish":
     case "schedule":
     case "reschedule":

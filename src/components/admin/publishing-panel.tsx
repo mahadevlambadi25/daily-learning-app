@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, Eye, Lock, MessageSquare, Save, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Eye, Lock, MessageSquare, Save, Send, ShieldAlert, Trash2 } from "lucide-react";
 import { ACTION_LABELS } from "@/lib/lesson-workflow";
 import { REVIEW_COMMENT_MAX, type LessonAction } from "@/lib/validation";
 import { LocalTime } from "../local-time";
@@ -63,6 +63,7 @@ function StatusBanner({ status, w }: { status: string; w: WorkflowInfo }) {
     approved: (
       <>
         {w.approver ? `Approved by ${w.approver}` : "Approved"}
+        {w.approvedByOverride ? " via Admin Override" : ""}
         {w.approvedAt && (
           <>
             {" on "}
@@ -109,6 +110,7 @@ export function PublishingPanel(p: Props) {
   // Reviewers who are blocked (e.g. they wrote the lesson) still SEE Approve / Request Changes, disabled, with the reason.
   const reviewBlocked = !canReviewNow && status === "in_review" && access.canReview && !!access.reviewBlockedReason;
   const showReview = canReviewNow || reviewBlocked;
+  const canOverride = can("admin_override_approve");
   const canPublishNow = can("publish") || can("schedule");
   const canReschedule = can("reschedule");
   const secondary = SECONDARY.filter(can);
@@ -256,6 +258,26 @@ export function PublishingPanel(p: Props) {
           </div>
         </div>
       )}
+      {/* Admin Override: visually separate from normal approval, admins only (the server re-checks the role) */}
+      {canOverride && (
+        <div className="space-y-2.5 rounded-2xl border-2 border-amber-400/70 bg-amber-50 p-4 dark:border-amber-500/50 dark:bg-amber-950/30">
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-amber-900 dark:text-amber-200">
+            <ShieldAlert className="size-4" aria-hidden /> Admin Override Approval
+          </h3>
+          <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
+            Approve without a second reviewer. This <strong>bypasses the four-eyes rule</strong> and is recorded in the audit log as an override.
+          </p>
+          <Button
+            variant="secondary"
+            className="w-full border-amber-500 text-amber-900 hover:bg-amber-100 dark:text-amber-100 dark:hover:bg-amber-900/40"
+            onClick={() => p.onAction("admin_override_approve")}
+            loading={busy === "admin_override_approve"}
+            disabled={!!busy}
+          >
+            <ShieldAlert className="size-4" aria-hidden /> Admin Override Approval
+          </Button>
+        </div>
+      )}
       {!canReviewNow && status === "in_review" && !access.canReview && (
         <p className="text-sm text-muted">Waiting for a reviewer to approve or request changes.</p>
       )}
@@ -332,6 +354,13 @@ export function PublishingPanel(p: Props) {
             <Row label="Approved">
               <LocalTime iso={w.approvedAt} />
               {w.approver && <span className="block text-xs font-normal text-muted">by {w.approver}</span>}
+              {w.approvedByOverride ? (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                  <ShieldAlert className="size-3" aria-hidden /> Admin Override
+                </span>
+              ) : (
+                <span className="block text-xs font-normal text-muted">Reviewer approval</span>
+              )}
             </Row>
           )}
           {w.scheduledAt && status === "scheduled" && (

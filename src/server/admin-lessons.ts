@@ -218,7 +218,7 @@ export async function updateLesson(id: string, input: LessonInput, actorId: stri
  * valid for its current status, the actor's role (and the four-eyes rule) allow it, content
  * validation, and a status-conditional write so concurrent edits can't skip a step.
  */
-export async function applyLessonAction(id: string, action: LessonAction, actorId: string, scheduledAtIso?: string, comment?: string) {
+export async function applyLessonAction(id: string, action: LessonAction, actorId: string, scheduledAtIso?: string, comment?: string, opts: { confirmOverride?: boolean } = {}) {
   const actor = await loadActor(actorId);
   const lesson = await prisma.lesson.findUnique({ where: { id }, include: { _count: { select: { sources: true } } } });
   if (!lesson) throw new ApiError(404, "not_found", "Lesson not found.");
@@ -232,6 +232,11 @@ export async function applyLessonAction(id: string, action: LessonAction, actorI
   if (ACTIONS_REQUIRING_COMPLETE.has(action)) {
     const { errors, fields } = publishIssues({ ...lesson, sourcesCount: lesson._count.sources });
     if (errors.length) throw new ApiError(400, "incomplete_lesson", errors[0], { ...fields, _: errors.join(" ") });
+  }
+
+  // The override bypasses four-eyes, so a direct API call must carry an explicit confirmation too.
+  if (action === "admin_override_approve" && opts.confirmOverride !== true) {
+    throw new ApiError(400, "confirmation_required", "Admin Override Approval must be explicitly confirmed.", { confirmOverride: "Confirm the Admin Override first." });
   }
 
   const note = comment?.trim() || undefined;
@@ -262,7 +267,7 @@ export async function applyLessonAction(id: string, action: LessonAction, actorI
     data.approvedAt = null;
     data.approvedBy = null;
   }
-  if (action === "approve") {
+  if (action === "approve" || action === "admin_override_approve") {
     data.approvedAt = now;
     data.approvedBy = actorId;
     data.reviewedAt = now;
@@ -291,10 +296,30 @@ export async function applyLessonAction(id: string, action: LessonAction, actorI
     data.scheduledAt = null;
   }
 
-  // Conditional on the status we validated against, so concurrent edits can't skip a step.
-  const res = await prisma.lesson.updateMany({ where: { id, status: lesson.status }, data: data as Prisma.LessonUpdateManyMutationInput });
-  if (!res.count) throw new ApiError(409, "conflict", "This lesson was changed by someone else. Reload and try again.");
-  await audit(actorId, action, id, { from: lesson.status, to, scheduledAt: scheduledAtIso ?? null, ...(note ? { comment: note } : {}) });
+  // The status change and its audit record commit together or not at all, so an approval can never
+  // exist without its audit entry. The write is conditional on the status we validated against, so a
+  // concurrent approval can't be applied twice (the loser gets 409 and writes nothing).
+  const isApproval = action === "approve" || action === "admin_override_approve";
+  await prisma.$transaction(async (tx) => {
+    const res = await tx.lesson.updateMany({ where: { id, status: lesson.status }, data: data as Prisma.LessonUpdateManyMutationInput });
+    if (!res.count) throw new ApiError(409, "conflict", "This lesson was changed by someone else. Reload and try again.");
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        // Override approvals get their own action name so they can never be confused with reviewer approvals.
+        action: action === "admin_override_approve" ? ADMIN_OVERRIDE_AUDIT_ACTION : action,
+        entityType: "lesson",
+        entityId: id,
+        details: JSON.stringify({
+          from: lesson.status,
+          to,
+          scheduledAt: scheduledAtIso ?? null,
+          ...(note ? { comment: note } : {}),
+          ...(isApproval ? { approvedByAdminOverride: action === "admin_override_approve" } : {}),
+        }),
+      },
+    });
+  });
   return prisma.lesson.findUniqueOrThrow({ where: { id } });
 }
 
@@ -313,6 +338,30 @@ export async function addReviewComment(id: string, actorId: string, comment: str
 /** True when at least one other account (admin or reviewer) could review lessons this user wrote. */
 export async function hasOtherReviewer(userId: string): Promise<boolean> {
   return (await prisma.role.count({ where: { role: { in: ["admin", "reviewer"] }, userId: { not: userId } } })) > 0;
+}
+
+/** Audit action name for approvals made with Admin Override (reviewer approvals stay "approve"). */
+export const ADMIN_OVERRIDE_AUDIT_ACTION = "ADMIN_OVERRIDE_APPROVAL";
+
+/**
+ * Which lessons' CURRENT approval was made with Admin Override: the latest approval entry in the
+ * audit log decides, so a later normal approval after a resubmit correctly clears the marker.
+ */
+export async function approvedByOverride(lessonIds: string[]): Promise<Set<string>> {
+  if (!lessonIds.length) return new Set();
+  const rows = await prisma.auditLog.findMany({
+    where: { entityType: "lesson", entityId: { in: lessonIds }, action: { in: ["approve", ADMIN_OVERRIDE_AUDIT_ACTION] } },
+    orderBy: { createdAt: "desc" },
+    select: { entityId: true, action: true },
+  });
+  const seen = new Set<string>();
+  const result = new Set<string>();
+  for (const r of rows) {
+    if (seen.has(r.entityId)) continue;
+    seen.add(r.entityId);
+    if (r.action === ADMIN_OVERRIDE_AUDIT_ACTION) result.add(r.entityId);
+  }
+  return result;
 }
 
 export type QueueTab = "pending" | "changes" | "approved" | "published";
@@ -346,7 +395,10 @@ export async function listApprovalQueue(tab: QueueTab = "pending") {
     }),
     prisma.lesson.groupBy({ by: ["status"], where: { status: { in: Object.values(QUEUE_STATUS) } }, _count: { _all: true } }),
   ]);
-  const labels = await userLabels(rows.flatMap((r) => [r.createdBy, r.submittedBy, r.reviewedBy, r.approvedBy]));
+  const [labels, overrides] = await Promise.all([
+    userLabels(rows.flatMap((r) => [r.createdBy, r.submittedBy, r.reviewedBy, r.approvedBy])),
+    approvedByOverride(rows.filter((r) => r.approvedBy).map((r) => r.id)),
+  ]);
   const counts: Record<QueueTab, number> = { pending: 0, changes: 0, approved: 0, published: 0 };
   for (const g of grouped) {
     const tabKey = (Object.keys(QUEUE_STATUS) as QueueTab[]).find((k) => QUEUE_STATUS[k] === g.status);
@@ -363,6 +415,7 @@ export async function listApprovalQueue(tab: QueueTab = "pending") {
       submittedBy: r.submittedBy,
       approvedAt: r.approvedAt?.toISOString() ?? null,
       approver: r.approvedBy ? (labels.get(r.approvedBy) ?? null) : null,
+      approvedByOverride: overrides.has(r.id),
       publishedAt: r.publishedAt?.toISOString() ?? null,
       // Same rule learners are subject to: published, publish time reached, topic active.
       isLive: r.status === "published" && !!r.publishedAt && r.publishedAt <= new Date() && r.topic.isActive,

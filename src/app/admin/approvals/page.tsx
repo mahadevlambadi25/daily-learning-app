@@ -105,7 +105,12 @@ export default async function ApprovalQueuePage({ searchParams }: { searchParams
                         {l.title}
                       </Link>
                       {l.feedback && tab === "changes" && <p className="mt-0.5 line-clamp-2 text-xs text-muted">“{l.feedback}”</p>}
-                      {l.approver && tab === "approved" && <p className="mt-0.5 text-xs text-muted">Approved by {l.approver}</p>}
+                      {l.approver && (tab === "approved" || tab === "published") && (
+                        <p className="mt-0.5 text-xs text-muted">
+                          Approved by {l.approver}
+                          {l.approvedByOverride && <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">Admin Override</span>}
+                        </p>
+                      )}
                     </td>
                     <td className="px-5 py-4 align-top text-muted">{l.topic}</td>
                     <td className="px-5 py-4 align-top">{l.author}</td>
@@ -128,6 +133,7 @@ export default async function ApprovalQueuePage({ searchParams }: { searchParams
                       {l.topic} · {l.author} · <LocalTime iso={l.when} />
                     </p>
                     {l.feedback && tab === "changes" && <p className="mt-1 line-clamp-2 text-xs text-muted">“{l.feedback}”</p>}
+                    {l.approvedByOverride && <p className="mt-1 text-xs font-semibold text-amber-800 dark:text-amber-200">Approved via Admin Override</p>}
                   </div>
                   <QueueStatusActions variant="card" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} canManageUsers={user.isAdmin} publishedAt={l.publishedAt} isLive={l.isLive} />
                 </li>

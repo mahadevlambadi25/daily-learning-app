@@ -12,8 +12,8 @@ export const POST = route<Ctx>(async (req, { params }) => {
   const admin = await requireApiStaff();
   await enforceRateLimit(req, "admin-write", 60, 60_000, admin.id);
   const { id } = await params;
-  const { action, scheduledAt, comment } = await parseJson(req, lessonActionSchema);
-  const lesson = await applyLessonAction(id, action, admin.id, scheduledAt, comment);
+  const { action, scheduledAt, comment, confirmOverride } = await parseJson(req, lessonActionSchema);
+  const lesson = await applyLessonAction(id, action, admin.id, scheduledAt, comment, { confirmOverride });
   // After publishing, confirm with the learners' own rules that the lesson is really reachable.
   const live = action === "publish" ? await verifyLessonLive(lesson.id) : undefined;
   return ok({ live, id: lesson.id, status: lesson.status, approvedAt: lesson.approvedAt, reviewedAt: lesson.reviewedAt, publishedAt: lesson.publishedAt, scheduledAt: lesson.scheduledAt });

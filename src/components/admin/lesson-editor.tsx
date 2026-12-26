@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Eye, Lock, MessageSquare, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { api } from "@/lib/client-api";
 import { estimateReadTime, wordCount } from "@/lib/lesson-content";
-import { ACTION_LABELS, publishIssues } from "@/lib/lesson-workflow";
+import { ACTION_LABELS, ADMIN_OVERRIDE_WARNING, needsConfirmation, publishIssues } from "@/lib/lesson-workflow";
 import { RIGHTS_BASES, RIGHTS_LABELS, type LessonAction } from "@/lib/validation";
 import type { AuditEntry } from "@/server/admin-lessons";
 import { Button, Card, cn, FieldError, Input, Label, Select, Textarea } from "../ui";
@@ -99,7 +99,8 @@ export function LessonEditor({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showIssues, setShowIssues] = useState(false);
   const [message, setMessage] = useState<FlashMessage | null>(null);
-  const [publishOpen, setPublishOpen] = useState(false);
+  // Actions that must be confirmed in a dialog before anything is sent (publish, Admin Override).
+  const [confirmAction, setConfirmAction] = useState<LessonAction | null>(null);
 
   // The status comes from the server (props), so it updates after every refresh.
   const status = initial.status;
@@ -213,8 +214,8 @@ export function LessonEditor({
         return;
       }
     }
-    if (action === "publish" && !extra.confirmed) {
-      setPublishOpen(true);
+    if (needsConfirmation(action) && !extra.confirmed) {
+      setConfirmAction(action);
       return;
     }
     if ((action === "archive" || action === "unpublish") && !confirm(`${ACTION_LABELS[action]}? Learners will stop receiving this lesson.`)) return;
@@ -245,7 +246,13 @@ export function LessonEditor({
     }
     const res = await api<{ status: string; publishedAt?: string; live?: { live: boolean; lessonPath?: string } }>(`/api/admin/lessons/${id}/status`, {
       method: "POST",
-      body: { action, ...(scheduledAtIso ? { scheduledAt: scheduledAtIso } : {}), ...(extra.comment?.trim() ? { comment: extra.comment.trim() } : {}) },
+      body: {
+        action,
+        ...(scheduledAtIso ? { scheduledAt: scheduledAtIso } : {}),
+        ...(extra.comment?.trim() ? { comment: extra.comment.trim() } : {}),
+        // Only ever sent after the admin confirmed in the dialog; the server refuses the override without it.
+        ...(action === "admin_override_approve" && extra.confirmed ? { confirmOverride: true } : {}),
+      },
     });
     setBusy(null);
     if (!res.ok) {
@@ -258,6 +265,7 @@ export function LessonEditor({
     const DONE: Partial<Record<LessonAction, string>> = {
       submit: "Submitted for approval. It is now in the review queue.",
       approve: "Lesson approved. A publisher can now publish it.",
+      admin_override_approve: "Approved using Admin Override. This was recorded in the audit log. A publisher can now publish it.",
       request_changes: "Changes requested. The author can edit and resubmit.",
       publish: "Lesson published. It is now visible to learners.",
       schedule: "Publishing scheduled.",
@@ -618,19 +626,34 @@ export function LessonEditor({
         </aside>
       </div>
 
-      {publishOpen && (
+      {confirmAction === "publish" && (
         <ConfirmDialog
           title="Publish this lesson?"
           confirmLabel="Publish now"
           busy={busy === "publish"}
-          onCancel={() => setPublishOpen(false)}
+          onCancel={() => setConfirmAction(null)}
           onConfirm={async () => {
             await runAction("publish", { confirmed: true });
-            setPublishOpen(false);
+            setConfirmAction(null);
           }}
         >
           <p className="font-semibold break-words">{form.title}</p>
           <p className="text-muted">It becomes visible to all learners right away. You can unpublish it later.</p>
+        </ConfirmDialog>
+      )}
+      {confirmAction === "admin_override_approve" && (
+        <ConfirmDialog
+          title="Admin Override Approval"
+          confirmLabel="Confirm Admin Override"
+          busy={busy === "admin_override_approve"}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={async () => {
+            await runAction("admin_override_approve", { confirmed: true });
+            setConfirmAction(null);
+          }}
+        >
+          <p className="font-semibold break-words">{form.title}</p>
+          <p className="rounded-2xl border border-amber-400/70 bg-amber-50 px-3.5 py-3 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{ADMIN_OVERRIDE_WARNING}</p>
         </ConfirmDialog>
       )}
 

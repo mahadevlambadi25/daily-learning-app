@@ -137,13 +137,14 @@ Stored status values are `draft`, `in_review` (shown as "Pending review"), `chan
 
 | Role | Can |
 | --- | --- |
-| `admin` | Everything below, plus Overview and Settings. Cannot approve a lesson they created or submitted. |
+| `admin` | Everything below, plus Overview and Settings. Cannot approve a lesson they created or submitted with normal Approve, but can use Admin Override Approval. |
 | `editor` | Create, edit (Draft / Changes requested) and submit lessons; AI drafts; delete unused drafts |
 | `reviewer` | Approve or request changes on a lesson someone else submitted; add internal comments |
 | `publisher` | Publish, schedule, unpublish and archive approved lessons |
 
 - Permissions are enforced in the service layer on every call (roles are re-read from the database), not only in the UI. Learners and unauthenticated users get 403/401.
-- **Four-eyes rule:** whoever created or submitted a lesson can't approve it or request changes, even an admin. A one-person team can opt out with `ALLOW_SELF_APPROVAL=true`.
+- **Four-eyes rule (default):** whoever created or submitted a lesson can't approve it or request changes, even an admin.
+- **Admin Override Approval:** the one sanctioned exception. Only the `admin` role can approve a Pending-review lesson this way (their own or anyone's) when no separate reviewer is available. It needs an explicit confirmation (the UI dialog, and `confirmOverride: true` in the API call: the server refuses it without), runs in the same database transaction as its audit record, and is logged as `ADMIN_OVERRIDE_APPROVAL` with `approvedByAdminOverride: true`. Reviewer approvals stay `approve` with `approvedByAdminOverride: false`. Reviewers, editors and publishers cannot use it unless they also hold `admin`. There is no configuration switch or environment variable that bypasses four-eyes.
 - Drafts may be incomplete. **Submitting, approving, publishing and scheduling** require a topic, title, hook, body, exactly 3 takeaways, a practical action, a rights basis, and at least one source for factual lessons. Body length outside 150–250 words is a warning, not a block.
 - Content is locked while Pending review, Approved or Scheduled (return it to draft to edit; this clears the approval). Published lessons stay complete after edits and can only be edited by publishers. Archived lessons must be restored first.
 - Publishing is only possible from **Approved**; the server also requires a recorded approver and time.
@@ -172,7 +173,7 @@ All responses use `{ data, error, meta }` with proper status codes (400/401/403/
 | `GET/PATCH/DELETE /api/admin/lessons/:id` | `GET` meta includes the publish checklist. `DELETE` only for unused drafts/archived lessons (409 otherwise). |
 | `POST /api/admin/lessons/generate` | `{ topicId, objective, sourceNotes? }` → AI Draft (201). 503 when no AI key is configured. |
 | `GET /api/push` · `POST/DELETE /api/push/subscription` · `POST /api/push/test` | VAPID public key; save/remove this device's subscription; send a test reminder |
-| `POST /api/admin/lessons/:id/publish` · `/schedule` · `/status` | `/status { action, scheduledAt?, comment? }` handles every transition: `submit`, `approve`, `request_changes` (comment required), `publish`, `schedule`, `return_to_draft`, `unpublish`, `archive`, `restore`… Role- and status-checked (403 / 409). `/publish` only works on Approved lessons. |
+| `POST /api/admin/lessons/:id/publish` · `/schedule` · `/status` | `/status { action, scheduledAt?, comment? }` handles every transition: `submit`, `approve`, `admin_override_approve` (admin only; needs `confirmOverride: true`), `request_changes` (comment required), `publish`, `schedule`, `return_to_draft`, `unpublish`, `archive`, `restore`… Role- and status-checked (403 / 409). `/publish` only works on Approved lessons. |
 | `GET /api/admin/users?q=&page=` · `PUT /api/admin/users/:id/roles` | Admin only. `PUT { roles: ["editor"…], confirm: true }` sets exactly those staff roles (`[]` = Learner only). |
 | `GET/POST /api/admin/lessons/:id/comments` | Review history; add an internal comment (authors and reviewers) |
 | `GET /api/admin/lessons/queue?tab=pending\|changes\|approved` | Approval queue |
@@ -200,7 +201,6 @@ Example lesson payload: see `prisma/seed-content/*.json` (same shape as PRD Appe
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | for reminders | Web Push keys (`npx web-push generate-vapid-keys`) |
 | `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL` | for AI drafts | Admin "Generate draft". Off when the key is empty. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | no | Admin account created by the seed |
-| `ALLOW_SELF_APPROVAL` | no | `true` lets the author approve their own lesson (single-person teams). Default: off. |
 
 ## Deploying to production
 
@@ -223,7 +223,7 @@ Example lesson payload: see `prisma/seed-content/*.json` (same shape as PRD Appe
 
 ## Testing & QA evidence
 
-- `npm test`: **155 tests**, including `tests/roles.test.ts` (role management) and `tests/editorial-workflow.test.ts` (drafts, submission validation, approve / request changes / resubmit, four-eyes rule, publish-only-when-approved, approval queue, role matrix, and the API routes with a mocked session). Timezone/local-date maths, streaks, validation limits, status machine, publish checklist, feed rules (oldest-first, no repeats, completed skipped, unpublished hidden, evergreen cooldown, concurrency), job idempotency + stale run recovery, email retry limits + test-sender detection, distributed DB rate limiting, push reminders (once per day, expired subscriptions pruned), unsubscribe, 1–5 topic enforcement, password reset, account deletion, per-user isolation, quiz answer secrecy, lesson deletion rules, and AI drafting (Gemini request/response handling, 503 fallback, safety blocks, limits, never publishable as-is).
+- `npm test`: **192 tests**, including `tests/admin-override.test.ts` (Admin Override permissions, audit record, states, API, confirmation), `tests/roles.test.ts` (role management) and `tests/editorial-workflow.test.ts` (drafts, submission validation, approve / request changes / resubmit, four-eyes rule, publish-only-when-approved, approval queue, role matrix, and the API routes with a mocked session). Timezone/local-date maths, streaks, validation limits, status machine, publish checklist, feed rules (oldest-first, no repeats, completed skipped, unpublished hidden, evergreen cooldown, concurrency), job idempotency + stale run recovery, email retry limits + test-sender detection, distributed DB rate limiting, push reminders (once per day, expired subscriptions pruned), unsubscribe, 1–5 topic enforcement, password reset, account deletion, per-user isolation, quiz answer secrecy, lesson deletion rules, and AI drafting (Gemini request/response handling, 503 fallback, safety blocks, limits, never publishable as-is).
 - `npm run test:smoke`: **102 HTTP checks** against the production build, covering the PRD §19 Definition of Done (auth, onboarding, feed, lesson, bookmark/complete, isolation, CSRF, admin workflow (it creates and deletes its own throwaway reviewer through the role API), AI-draft access control, lesson deletion, job idempotency, sign-out, deletion).
 - `scripts/qa-push.ts`: real Edge subscribed through Windows Notification Service, and the server delivered a test reminder.
 - `scripts/qa-screens.ts`: all 13 core screens at 360px and 1280px, with **no horizontal overflow**. Screenshots go to `qa-screenshots/`.

@@ -3,9 +3,10 @@ import type { SessionUser } from "@/lib/auth/session";
 import { canEditContent, canPerform, permittedActions, STATUS_LABELS } from "@/lib/lesson-workflow";
 import type { LessonStatus } from "@/lib/validation";
 import type { EditorAccess, WorkflowInfo } from "@/components/admin/editor-types";
-import { userLabels } from "./admin-lessons";
+import { approvedByOverride, userLabels } from "./admin-lessons";
 
 type LessonRow = {
+  id: string;
   status: string;
   createdBy: string | null;
   submittedBy: string | null;
@@ -28,6 +29,7 @@ export function editorAccessFor(user: SessionUser, lesson: LessonRow): EditorAcc
   let reviewBlockedReason: string | null = null;
   if (lesson.status === "in_review" && caps.canReview && !permitted.includes("approve")) {
     reviewBlockedReason = canPerform("approve", lesson.status, caps, lesson, user.id).reason ?? null;
+    if (reviewBlockedReason && caps.isAdmin) reviewBlockedReason += " As an admin you can use Admin Override Approval below.";
   }
   let lockedReason: string | null = null;
   if (!canEdit) {
@@ -43,7 +45,10 @@ export function editorAccessFor(user: SessionUser, lesson: LessonRow): EditorAcc
 
 /** Author / reviewer / approver / publisher resolved to display names, timestamps as ISO strings. */
 export async function workflowInfoFor(lesson: LessonRow): Promise<WorkflowInfo> {
-  const labels = await userLabels([lesson.createdBy, lesson.submittedBy, lesson.reviewedBy, lesson.approvedBy, lesson.publishedBy]);
+  const [labels, overrides] = await Promise.all([
+    userLabels([lesson.createdBy, lesson.submittedBy, lesson.reviewedBy, lesson.approvedBy, lesson.publishedBy]),
+    lesson.approvedBy ? approvedByOverride([lesson.id]) : Promise.resolve(new Set<string>()),
+  ]);
   const name = (id: string | null) => (id ? (labels.get(id) ?? null) : null);
   return {
     author: name(lesson.createdBy),
@@ -54,6 +59,7 @@ export async function workflowInfoFor(lesson: LessonRow): Promise<WorkflowInfo> 
     feedback: lesson.reviewFeedback,
     approvedAt: lesson.approvedAt?.toISOString() ?? null,
     approver: name(lesson.approvedBy),
+    approvedByOverride: overrides.has(lesson.id),
     publishedAt: lesson.publishedAt?.toISOString() ?? null,
     publisher: name(lesson.publishedBy),
     scheduledAt: lesson.scheduledAt?.toISOString() ?? null,
