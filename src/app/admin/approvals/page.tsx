@@ -112,7 +112,7 @@ export default async function ApprovalQueuePage({ searchParams }: { searchParams
                     <td className="px-5 py-4 align-top whitespace-nowrap text-muted">
                       <LocalTime iso={l.when} />
                     </td>
-                    <QueueStatusActions variant="row" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} publishedAt={l.publishedAt} isLive={l.isLive} />
+                    <QueueStatusActions variant="row" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} canManageUsers={user.isAdmin} publishedAt={l.publishedAt} isLive={l.isLive} />
                   </tr>
                 ))}
               </tbody>
@@ -129,7 +129,7 @@ export default async function ApprovalQueuePage({ searchParams }: { searchParams
                     </p>
                     {l.feedback && tab === "changes" && <p className="mt-1 line-clamp-2 text-xs text-muted">“{l.feedback}”</p>}
                   </div>
-                  <QueueStatusActions variant="card" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} publishedAt={l.publishedAt} isLive={l.isLive} />
+                  <QueueStatusActions variant="card" id={l.id} title={l.title} status={l.status} can={l.can} blockedReason={blockedReasonFor(l)} canManageUsers={user.isAdmin} publishedAt={l.publishedAt} isLive={l.isLive} />
                 </li>
               ))}
             </ul>

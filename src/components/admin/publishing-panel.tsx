@@ -106,6 +106,9 @@ export function PublishingPanel(p: Props) {
   const isNew = !p.lessonId;
   const showSave = access.canEdit;
   const canReviewNow = can("approve") || can("request_changes");
+  // Reviewers who are blocked (e.g. they wrote the lesson) still SEE Approve / Request Changes, disabled, with the reason.
+  const reviewBlocked = !canReviewNow && status === "in_review" && access.canReview && !!access.reviewBlockedReason;
+  const showReview = canReviewNow || reviewBlocked;
   const canPublishNow = can("publish") || can("schedule");
   const canReschedule = can("reschedule");
   const secondary = SECONDARY.filter(can);
@@ -205,9 +208,21 @@ export function PublishingPanel(p: Props) {
       </div>
 
       {/* Reviewer */}
-      {canReviewNow && (
+      {showReview && (
         <div className="space-y-3 border-t border-line pt-4">
           <h3 className="text-sm font-semibold">Review</h3>
+          {reviewBlocked && (
+            <div className="space-y-1.5 rounded-2xl bg-surface-2 px-3.5 py-3 text-sm text-muted">
+              <p className="flex items-start gap-2">
+                <Lock className="mt-0.5 size-4 shrink-0" aria-hidden /> {access.reviewBlockedReason}
+              </p>
+              {access.canManageUsers && (
+                <Link href="/admin/users" className="inline-block font-semibold text-accent underline-offset-2 hover:underline">
+                  Assign a Reviewer in Admin → Users
+                </Link>
+              )}
+            </div>
+          )}
           <div>
             <Label htmlFor="review-comment" className="text-xs">
               Internal review comment <span className="font-normal text-muted">(never shown to learners)</span>
@@ -218,19 +233,20 @@ export function PublishingPanel(p: Props) {
               maxLength={REVIEW_COMMENT_MAX}
               value={reviewComment}
               onChange={(e) => setReviewComment(e.target.value)}
+              disabled={reviewBlocked}
               aria-invalid={!!commentError || undefined}
               placeholder="Required if you request changes."
             />
             <FieldError>{commentError}</FieldError>
           </div>
           <div className="grid gap-2">
-            {can("approve") && (
-              <Button onClick={() => p.onAction("approve", { comment: reviewComment })} loading={busy === "approve"} disabled={!!busy}>
+            {(can("approve") || reviewBlocked) && (
+              <Button onClick={() => p.onAction("approve", { comment: reviewComment })} loading={busy === "approve"} disabled={!!busy || reviewBlocked} title={reviewBlocked ? access.reviewBlockedReason ?? undefined : undefined}>
                 <CheckCircle2 className="size-4" aria-hidden /> Approve
               </Button>
             )}
-            {can("request_changes") && (
-              <Button variant="secondary" onClick={requestChanges} loading={busy === "request_changes"} disabled={!!busy}>
+            {(can("request_changes") || reviewBlocked) && (
+              <Button variant="secondary" onClick={requestChanges} loading={busy === "request_changes"} disabled={!!busy || reviewBlocked} title={reviewBlocked ? access.reviewBlockedReason ?? undefined : undefined}>
                 Request Changes
               </Button>
             )}
@@ -239,11 +255,6 @@ export function PublishingPanel(p: Props) {
             </Button>
           </div>
         </div>
-      )}
-      {!canReviewNow && status === "in_review" && access.canReview && access.reviewBlockedReason && (
-        <p className="flex items-start gap-2 rounded-2xl bg-surface-2 px-3.5 py-3 text-sm text-muted">
-          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden /> {access.reviewBlockedReason}
-        </p>
       )}
       {!canReviewNow && status === "in_review" && !access.canReview && (
         <p className="text-sm text-muted">Waiting for a reviewer to approve or request changes.</p>

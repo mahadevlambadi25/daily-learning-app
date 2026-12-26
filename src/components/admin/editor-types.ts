@@ -52,6 +52,8 @@ export type EditorAccess = {
   permitted: LessonAction[];
   /** Why a reviewer can't decide on this lesson (e.g. they authored it). */
   reviewBlockedReason: string | null;
+  /** Admin: may assign roles (used to point at Admin → Users when no reviewer exists). */
+  canManageUsers: boolean;
   /** Why the content is read-only, when it is. */
   lockedReason: string | null;
 };

@@ -38,7 +38,7 @@ export function editorAccessFor(user: SessionUser, lesson: LessonRow): EditorAcc
         ? "Archived lessons are read-only. Restore it to draft to edit."
         : `Content is locked while the lesson is ${s}. Return it to draft to make changes.`;
   }
-  return { canAuthor: caps.canAuthor, canReview: caps.canReview, canPublish: caps.canPublish, canEdit, permitted, reviewBlockedReason, lockedReason };
+  return { canAuthor: caps.canAuthor, canReview: caps.canReview, canPublish: caps.canPublish, canEdit, permitted, reviewBlockedReason, canManageUsers: user.isAdmin, lockedReason };
 }
 
 /** Author / reviewer / approver / publisher resolved to display names, timestamps as ISO strings. */
