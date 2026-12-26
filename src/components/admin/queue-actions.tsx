@@ -17,6 +17,8 @@ type Props = {
   can: { approve: boolean; requestChanges: boolean; publish: boolean };
   /** Why a reviewer can't decide (e.g. they created the lesson). */
   blockedReason: string | null;
+  /** Admins get a link to assign a reviewer when nobody else can review. */
+  canManageUsers?: boolean;
   publishedAt: string | null;
   /** Server-checked: learners can open it right now. */
   isLive?: boolean;
@@ -28,7 +30,7 @@ type Live = { live: boolean; lessonPath?: string } | undefined;
 const fmt = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** Status badge + the actions this user may take, with in-place results (no page reload). */
-export function QueueStatusActions({ id, title, status: initialStatus, can, blockedReason, publishedAt: initialPublished, isLive, variant }: Props) {
+export function QueueStatusActions({ id, title, status: initialStatus, can, blockedReason, canManageUsers, publishedAt: initialPublished, isLive, variant }: Props) {
   const [status, setStatus] = useState(initialStatus);
   const [publishedAt, setPublishedAt] = useState(initialPublished);
   const [live, setLive] = useState<Live>();
@@ -77,9 +79,25 @@ export function QueueStatusActions({ id, title, status: initialStatus, can, bloc
         </div>
       )}
       {status === "in_review" && !can.approve && blockedReason && (
-        <p className="flex items-start gap-1.5 text-xs text-muted">
-          <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {blockedReason}
-        </p>
+        <div className="space-y-2">
+          {/* Visible but disabled: the four-eyes rule says someone else must approve this one. */}
+          <div className="flex flex-wrap gap-2">
+            <Button disabled title={blockedReason} aria-label={`Approve ${title} (not allowed: you created it)`}>
+              <CheckCircle2 className="size-4" aria-hidden /> Approve
+            </Button>
+            <Button variant="secondary" disabled title={blockedReason} aria-label={`Request changes to ${title} (not allowed: you created it)`}>
+              Request Changes
+            </Button>
+          </div>
+          <p className="flex items-start gap-1.5 text-xs text-muted">
+            <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {blockedReason}
+          </p>
+          {canManageUsers && (
+            <Link href="/admin/users" className="text-xs font-semibold text-accent underline-offset-2 hover:underline">
+              Assign a Reviewer in Admin → Users
+            </Link>
+          )}
+        </div>
       )}
       {status === "in_review" && !can.approve && !blockedReason && <p className="text-xs text-muted">Waiting for a reviewer.</p>}
 

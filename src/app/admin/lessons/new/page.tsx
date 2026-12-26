@@ -53,7 +53,7 @@ export default async function NewLessonPage() {
           <LessonEditor
             initial={blank}
             topics={topicOptions}
-            access={{ canAuthor, canReview, canPublish, canEdit: true, permitted: ["submit"], reviewBlockedReason: null, lockedReason: null }}
+            access={{ canAuthor, canReview, canPublish, canEdit: true, permitted: ["submit"], reviewBlockedReason: null, canManageUsers: user.isAdmin, lockedReason: null }}
           />
         </>
       )}
